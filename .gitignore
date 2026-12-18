@@ -1,0 +1,22 @@
+# Only publish reviewed source and documentation from the project root.
+/*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/loader.py
+!/chunker.py
+!/prepare_records.py
+!/setup_chroma.py
+
+# Local study data, generated artifacts and credentials
+data/
+storage/
+.venv/
+__pycache__/
+.env
+.env.*
+*.zip
+*.sqlite3
+*.db
+*.pem
+*.key
