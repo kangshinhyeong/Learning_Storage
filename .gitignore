@@ -2,6 +2,9 @@
 /*
 !/.gitignore
 !/README.md
+!/AGENTS.md
+!/PROGRESS.md
+!/CHANGELOG.md
 !/requirements.txt
 !/loader.py
 !/chunker.py

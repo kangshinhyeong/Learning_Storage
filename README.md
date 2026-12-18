@@ -2,7 +2,15 @@
 
 노션에서 내보낸 Markdown 필기를 단원별로 읽고, 설명과 실습 코드를 검색에 쓸 수 있게 정리하는 Python 프로젝트입니다.
 
-**현재 단계** · 검색용 레코드를 만들고 로컬 ChromaDB 컬렉션을 초기화합니다. 임베딩 생성, 벡터 적재, 유사도 검색은 이후 구현할 예정입니다. 현재 실행에는 API 키가 필요 없습니다.
+## 다른 PC에서 이어가기
+
+이미 프로젝트가 있다면 해당 폴더를 Codex에서 열고 **작업 이어서 진행해줘**라고 입력합니다. 저장소를 다시 복제할 필요가 없습니다.
+
+- [AGENTS.md](AGENTS.md)는 최신 코드 확인, 실습 진행, 안전한 마무리 절차를 설명합니다.
+- [PROGRESS.md](PROGRESS.md)는 마지막 검증 결과와 다음 작업을 기록합니다.
+- [CHANGELOG.md](CHANGELOG.md)는 주요 변경 사항을 최신순으로 정리합니다.
+
+단계가 끝나면 공개 가능한 변경을 GitHub에 반영했는지 확인합니다. 중간에 자리를 옮길 때는 **오늘 작업 마무리해줘**라고 요청하세요. 새 PC에서는 Git과 Python을 준비하고 처음 푸시할 때 GitHub 인증이 필요할 수 있습니다.
 
 ## 시작하기
 
@@ -43,4 +51,4 @@ python -m venv .venv
 
 ## 공개 범위
 
-현재 Git은 코드 네 개와 README, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.
+현재 Git은 코드 네 개와 README, AGENTS, PROGRESS, CHANGELOG, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.
