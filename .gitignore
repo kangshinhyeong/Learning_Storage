@@ -21,6 +21,7 @@
 !/notion_markdown.py
 !/clean_notion.py
 !/embed_notion.py
+!/catalog_notion.py
 
 # Local study data, generated artifacts and credentials
 data/
