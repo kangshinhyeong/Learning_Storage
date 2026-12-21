@@ -51,6 +51,12 @@
 !/task/step_15_07_update/test_update.py
 !/task/step_15_07_update/schedule_notion.ps1
 
+!/task/step_15_09_rerank/
+/task/step_15_09_rerank/*
+!/task/step_15_09_rerank/download_model.py
+!/task/step_15_09_rerank/kure.py
+!/task/step_15_09_rerank/benchmark.py
+
 # Local study data, generated artifacts and credentials
 data/
 storage/

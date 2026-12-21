@@ -217,6 +217,32 @@ STEP 15-6까지 완료한 뒤 프로젝트 폴더에서 실행합니다. 기본 
 .\.venv\Scripts\python.exe task/step_14_15_search/search_notes.py --mode practice --full
 ```
 
+## STEP 15-9 KURE 재정렬
+
+기존 E5와 ChromaDB 환경을 유지하고 재정렬은 별도의 Python 프로세스에서 실행합니다. 아래 명령은 Windows의 NVIDIA GPU 환경용입니다. CPU로만 실행하려면 PyTorch 설치 명령에서 `+cu128`을 빼고 인덱스 끝을 `/cpu`로 바꾸세요.
+
+```powershell
+.\.venv\Scripts\python.exe -m venv storage\kure_env
+.\storage\kure_env\Scripts\python.exe -m pip install torch==2.11.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+.\storage\kure_env\Scripts\python.exe -m pip install transformers==5.5.4
+.\.venv\Scripts\python.exe task/step_15_09_rerank/download_model.py
+```
+
+기본 통합 검색 명령은 전용 환경과 모델 파일이 있으면 KURE를 자동으로 사용합니다. `--no-rerank`로 끌 수 있습니다. 독립적인 hybrid와 practice 모드에서는 `--rerank`를 지정해 사용합니다. Python에서는 `NoteSearch(rerank=True)`로 켜고 세션이 끝나면 `close()`로 프로세스를 종료합니다. 초기 비교를 재현하기 위해 Python 생성자의 기본값은 False로 유지합니다.
+
+다운로드한 모델은 `storage/kure/`에 보관합니다. 검색 시에는 질문과 상위 30건의 본문을 로컬에서 함께 채점합니다. 단원별 코드 탐색을 위해 나머지 후보는 원래 순서대로 유지합니다. KURE 점수는 원시 로짓이며 RRF 점수와 직접 비교할 수 없습니다. 검색 세션에서 모델은 한 번만 로드합니다.
+
+```powershell
+.\.venv\Scripts\python.exe task/step_14_15_search/search_notes.py --rerank
+.\.venv\Scripts\python.exe task/step_15_09_rerank/benchmark.py
+```
+
+비공개 비교 자료가 준비된 PC에서만 두 번째 명령을 실행할 수 있습니다. 기존 문항의 번호, 목표 근거, 상위 3건 판정 규칙을 유지합니다. 예열 후 각 문항을 양쪽에서 3회씩 교차 측정합니다. 검색 준비와 모델 로딩, 첫 예열은 측정에서 분리합니다. 결과는 `data/evaluation/kure_benchmark.md`와 JSON에 저장합니다.
+
+측정한 RTX 5060 Laptop GPU에서 FP16의 평균 검색 시간은 575.9ms였습니다. 기존 하이브리드는 70.9ms였습니다. KURE 프로세스와 모델을 처음 준비하는 데 별도로 33.59초가 걸렸습니다. 연속 질문은 로드된 모델을 재사용합니다. CPU에서는 FP32를 사용하며 시간은 기기에 따라 달라집니다.
+
+모델 가중치는 이 저장소에서 재배포하지 않습니다. [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small)은 [MIT](https://opensource.org/license/mit), [KURE-Reranker-nano](https://huggingface.co/nlpai-lab/KURE-Reranker-nano)는 [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)으로 배포됩니다.
+
 ## 로컬 평가
 
 `.\.venv\Scripts\python.exe task/step_14_15_search/compare_search.py`로 이전 자료와 현재 저장본을 비교합니다. 기존 평가 자료와 검토한 근거 대응표 `data/evaluation/notion_targets.json`이 필요합니다. 질문 번호 유무를 구분하고 필기와 구현 코드를 각각 채점합니다. 결과는 같은 폴더의 `notion_comparison.md`와 JSON에 저장됩니다. 근거가 변경되면 대응표를 다시 검토하세요.

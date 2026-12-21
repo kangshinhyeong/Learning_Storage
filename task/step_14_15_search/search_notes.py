@@ -40,7 +40,7 @@ def open_notion():
 
 
 class NoteSearch:
-    def __init__(self, *, legacy=False):
+    def __init__(self, *, legacy=False, rerank=False):
         if legacy:
             self.client, self.notes = open_notes()
             self.catalog = None
@@ -69,6 +69,19 @@ class NoteSearch:
                     raise ValueError("검색 본문 또는 출처가 카탈로그와 다릅니다.")
         self.bm25 = BM25(self.documents)
         self.model = None
+        self.reranker = None
+        self.rerank = rerank
+
+    def load_reranker(self):
+        if self.reranker is None:
+            from task.step_15_09_rerank.kure import Reranker
+            self.reranker = Reranker()
+        return self.reranker
+
+    def close(self):
+        if self.reranker is not None:
+            self.reranker.close()
+            self.reranker = None
 
     def vector_search(self, question):
         if self.model is None:
@@ -98,10 +111,14 @@ class NoteSearch:
         else:
             ranking = fuse(vector, keyword)
 
-        keys = practice_ids(ranking, self.metadata) if mode == "practice" else ranking
+        ordered = list(ranking)
+        scores = {}
+        if self.rerank and mode in ("hybrid", "practice"):
+            ordered, scores = self.load_reranker().rerank(question, ordered, self.documents)
+        keys = practice_ids(ordered, self.metadata) if mode == "practice" else ordered
         return [
             {
-                "id": key, "mode": mode, "score": ranking[key],
+                "id": key, "mode": mode, "score": ranking[key], "rerank_score": scores.get(key),
                 "similarity": vector.get(key), "bm25": keyword.get(key, 0.0),
                 "document": self.documents[key], "metadata": self.metadata[key],
             }
@@ -170,6 +187,8 @@ def show_results(hits, full=False):
         title = " > ".join(filter(None, [meta["section"], meta["subtitle"]]))
         label = {"vector": "코사인 유사도", "bm25": "BM25"}.get(hit["mode"], "RRF")
         kind = "코드 포함" if meta["has_code"] else "설명"
+        if hit.get("rerank_score") is not None:
+            label = f"KURE {hit['rerank_score']:.4f} | {label}"
         print(f"\n{rank}위 | {label} {hit['score']:.4f} | {meta['date']} | {kind}")
         print(f"{title.replace('**', '')} | 조각 {meta['part']}")
         # STEP 11에서 붙인 단원명은 위에서 표시했으므로 본문에서 한 번만 뺀다.
@@ -185,11 +204,24 @@ def main():
     parser.add_argument("--mode", choices=("context", *MODES), default="context", help="기본값은 context")
     parser.add_argument("--full", action="store_true", help="검색된 조각의 본문 전체 표시")
     parser.add_argument("--legacy", action="store_true", help="이전 Markdown 컬렉션으로 비교 검색")
+    parser.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None,
+                        help="상위 30건을 KURE로 재정렬. 일반 통합 검색은 설치 시 자동 사용")
     args = parser.parse_args()
+    if args.rerank and args.mode in ("bm25", "vector"):
+        parser.error("--rerank는 context, hybrid, practice에서 사용할 수 있습니다.")
+    if args.rerank is None:
+        from task.step_15_09_rerank.kure import PYTHON
+        from task.step_15_09_rerank.download_model import MODEL_DIR
+        args.rerank = (args.mode == "context" and not args.legacy
+                       and PYTHON.is_file() and (MODEL_DIR / "model.safetensors").is_file())
+    engine = None
 
     try:
-        engine = NoteSearch(legacy=args.legacy)
+        engine = NoteSearch(legacy=args.legacy, rerank=args.rerank)
         print(f"검색 대상 | {'Markdown' if args.legacy else 'Notion'} {engine.count}건")
+        if args.rerank:
+            print("KURE 재정렬 사용 | 첫 검색에서 모델을 불러옵니다.", flush=True)
+
         def run(question):
             if args.mode == "context":
                 context = engine.build_context(question)
@@ -208,6 +240,9 @@ def main():
         print()
     except (RuntimeError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
+    finally:
+        if engine is not None:
+            engine.close()
 
 
 if __name__ == "__main__":
