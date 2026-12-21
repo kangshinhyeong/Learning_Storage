@@ -10,6 +10,7 @@
 !/chunker.py
 !/prepare_records.py
 !/setup_chroma.py
+!/embed_records.py
 
 # Local study data, generated artifacts and credentials
 data/

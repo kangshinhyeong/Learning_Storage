@@ -38,6 +38,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe chunker.py
 .\.venv\Scripts\python.exe prepare_records.py
 .\.venv\Scripts\python.exe setup_chroma.py
+.\.venv\Scripts\python.exe embed_records.py
 ```
 
 | 파일 | 처리 내용 | 결과 |
@@ -46,9 +47,16 @@ python -m venv .venv
 | `chunker.py` | 소단원과 실습 설명을 기준으로 분할 | `data/processed/chunks.json` |
 | `prepare_records.py` | 검색용 텍스트, 고유 ID, 출처와 분류 정보 생성 | `data/processed/records.json` |
 | `setup_chroma.py` | 기본 필기 수 확인 및 컬렉션 생성 또는 열기 | `storage/chroma_db/` |
+| `embed_records.py` | 기본 필기 임베딩과 중복 방지 | `learning_notes` 컬렉션 |
 
-처음 만든 `learning_notes` 컬렉션의 저장 건수는 0입니다. 필기를 변경하면 앞의 세 스크립트를 다시 실행해 JSON을 갱신합니다.
+## 로컬 임베딩
+
+처음 만든 learning_notes 컬렉션은 비어 있습니다. embed_records.py는 기본 필기만 선택해 제목을 포함한 본문과 출처 정보, 384차원 벡터를 저장합니다.
+
+- 첫 실행 때 [다국어 E5 모델](https://huggingface.co/intfloat/multilingual-e5-small)과 토크나이저를 storage/e5에 내려받습니다(약 487 MB). 이후에는 오프라인으로 실행할 수 있습니다. ONNX Runtime이 CPU에서 처리하며 API 키가 필요 없습니다.
+- 필기에는 passage 접두어를 붙입니다. 512토큰을 넘으면 나눠서 처리한 뒤 토큰 수로 가중 평균하고 정규화합니다. 원래 ID와 본문은 유지합니다.
+- 필기를 수정하면 앞의 세 스크립트로 JSON을 갱신하고 embed_records.py를 실행합니다. 새 ID는 추가하고 같은 ID의 변경 사항은 갱신합니다. 변화가 없으면 계산을 건너뜁니다. 기본 목록에서 기존 ID가 사라지면 자동 삭제 없이 중단합니다.
 
 ## 공개 범위
 
-현재 Git은 코드 네 개와 README, AGENTS, PROGRESS, CHANGELOG, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.
+현재 Git은 코드 다섯 개와 README, AGENTS, PROGRESS, CHANGELOG, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.
