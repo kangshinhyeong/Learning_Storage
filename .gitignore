@@ -62,6 +62,10 @@
 !/task/step_15_10_practice/practice.py
 !/task/step_15_10_practice/benchmark.py
 
+!/task/step_15_11_evaluation/
+/task/step_15_11_evaluation/*
+!/task/step_15_11_evaluation/benchmark.py
+
 # Local study data, generated artifacts and credentials
 data/
 storage/
