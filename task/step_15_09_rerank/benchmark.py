@@ -92,7 +92,7 @@ def report(data):
 
 def main():
     start = perf_counter()
-    engine = NoteSearch()
+    engine = NoteSearch(independent=False)
     init = {"search": perf_counter() - start}
     try:
         cases = remap(load("step14_1.json")["cases"], load("notion_targets.json"), engine)

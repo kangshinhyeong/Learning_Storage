@@ -13,6 +13,7 @@ from task.step_14_15_search.build_catalog import open_notes, sync_catalog
 from task.step_12_13_vectors.embed_records import LocalE5, STORAGE, VERSION, chromadb
 from task.step_15_01_03_collect.collect_notion import snapshots, scope, verify
 from task.step_14_15_search.retrieval import BM25, fuse, practice_ids
+from task.step_15_10_practice.practice import PracticeIndex
 
 MODES = ("hybrid", "vector", "bm25", "practice")
 
@@ -40,7 +41,7 @@ def open_notion():
 
 
 class NoteSearch:
-    def __init__(self, *, legacy=False, rerank=False):
+    def __init__(self, *, legacy=False, rerank=False, independent=True):
         if legacy:
             self.client, self.notes = open_notes()
             self.catalog = None
@@ -71,6 +72,8 @@ class NoteSearch:
         self.model = None
         self.reranker = None
         self.rerank = rerank
+        self.independent = independent and not legacy
+        self.practice = PracticeIndex(self.documents, self.metadata) if not legacy else None
 
     def load_reranker(self):
         if self.reranker is None:
@@ -103,6 +106,13 @@ class NoteSearch:
             raise ValueError("질문, 검색 건수, 검색 모드를 확인하세요.")
 
         vector = {} if mode == "bm25" else self.vector_search(question)
+        return self._rank(question, vector, top_k, mode)
+
+    def _rank(self, question, vector, top_k, mode, note_scores=None):
+        if mode == "practice" and self.independent:
+            ranker = self.load_reranker() if self.rerank else None
+            return self.practice.search(question, vector, ranker, self.documents,
+                                        self.metadata, top_k, note_scores)
         keyword = {} if mode == "vector" else self.bm25.search(question)
         if mode == "vector":
             ranking = vector
@@ -130,11 +140,19 @@ class NoteSearch:
         if self.catalog is None:
             self.catalog = sync_catalog(self.notes)
 
-        # 질문은 한 번만 임베딩한다. 실습 후보도 같은 하이브리드 순위를 이용한다.
-        hits = self.search(question, top_k=self.count, mode="hybrid")
+        question = question.strip()
+        if not question:
+            raise ValueError("질문을 입력하세요.")
+        # 한 번의 임베딩과 전체 벡터 조회를 두 검색에서 공유한다.
+        vector = self.vector_search(question)
+        hits = self._rank(question, vector, self.count, "hybrid")
         ranking = [hit["id"] for hit in hits]
         hybrid = ranking[:3]
-        practice = list(practice_ids(ranking, self.metadata))[:3]
+        if self.independent:
+            scores = {hit["id"]: hit["rerank_score"] for hit in hits if hit["rerank_score"] is not None}
+            practice = [hit["id"] for hit in self._rank(question, vector, 3, "practice", scores)]
+        else:
+            practice = list(practice_ids(ranking, self.metadata))[:3]
         evidence = {}
         for key in dict.fromkeys(hybrid + practice):
             entry = self.catalog["records"][key]
@@ -158,7 +176,7 @@ def show_context(context, catalog, full=False):
     hybrid, practice = context["hybrid_ids"], context["practice_ids"]
     print(f"관련 필기 {len(hybrid)}건 | 실습 코드 {len(practice)}건 | 중복 제외 {len(context['evidence'])}건")
     if not practice:
-        print("관련 단원에서 코드 블록을 찾지 못했습니다.")
+        print("관련 실습 코드를 찾지 못했습니다.")
     for key, item in context["evidence"].items():
         source = catalog["records"][key]
         labels = []
@@ -205,20 +223,23 @@ def main():
     parser.add_argument("--full", action="store_true", help="검색된 조각의 본문 전체 표시")
     parser.add_argument("--legacy", action="store_true", help="이전 Markdown 컬렉션으로 비교 검색")
     parser.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None,
-                        help="상위 30건을 KURE로 재정렬. 일반 통합 검색은 설치 시 자동 사용")
+                        help="필기 30건과 코드 15건을 각각 재정렬. 통합·실습 검색은 설치 시 자동 사용")
+    parser.add_argument("--section-only", action="store_true", help="기존 상위 필기 단원에서만 실습 코드 선택")
     args = parser.parse_args()
     if args.rerank and args.mode in ("bm25", "vector"):
         parser.error("--rerank는 context, hybrid, practice에서 사용할 수 있습니다.")
     if args.rerank is None:
         from task.step_15_09_rerank.kure import PYTHON
         from task.step_15_09_rerank.download_model import MODEL_DIR
-        args.rerank = (args.mode == "context" and not args.legacy
+        args.rerank = (args.mode in ("context", "practice") and not args.legacy
                        and PYTHON.is_file() and (MODEL_DIR / "model.safetensors").is_file())
     engine = None
 
     try:
-        engine = NoteSearch(legacy=args.legacy, rerank=args.rerank)
+        engine = NoteSearch(legacy=args.legacy, rerank=args.rerank, independent=not args.section_only)
         print(f"검색 대상 | {'Markdown' if args.legacy else 'Notion'} {engine.count}건")
+        if engine.independent and args.mode in ("context", "practice"):
+            print(f"실습 코드 별도 검색 | {len(engine.practice.documents)}건")
         if args.rerank:
             print("KURE 재정렬 사용 | 첫 검색에서 모델을 불러옵니다.", flush=True)
 

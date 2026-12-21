@@ -46,7 +46,7 @@ def main():
     original = (DATA / "processed" / "records.json").read_bytes()
     if sha256(original).hexdigest() != fixture["records_sha256"]:
         raise ValueError("이전 평가 자료가 변경됐습니다.")
-    legacy, current = NoteSearch(legacy=True), NoteSearch()
+    legacy, current = NoteSearch(legacy=True), NoteSearch(independent=False)
     if legacy.documents != {r["id"]: r["embedding_text"] for r in json.loads(original)
                             if r["metadata"]["group"] == "기본"}:
         raise ValueError("기존 DB의 검색 본문이 다릅니다.")

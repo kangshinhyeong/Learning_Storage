@@ -57,6 +57,11 @@
 !/task/step_15_09_rerank/kure.py
 !/task/step_15_09_rerank/benchmark.py
 
+!/task/step_15_10_practice/
+/task/step_15_10_practice/*
+!/task/step_15_10_practice/practice.py
+!/task/step_15_10_practice/benchmark.py
+
 # Local study data, generated artifacts and credentials
 data/
 storage/
