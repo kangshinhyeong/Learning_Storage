@@ -19,6 +19,7 @@
 !/collect_notion.py
 !/notion_api.py
 !/notion_markdown.py
+!/clean_notion.py
 
 # Local study data, generated artifacts and credentials
 data/
