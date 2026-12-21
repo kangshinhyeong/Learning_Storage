@@ -1,6 +1,6 @@
 # Learning Storage
 
-노션에서 내보낸 Markdown 필기를 단원별로 읽고, 설명과 실습 코드를 검색에 쓸 수 있게 정리하는 Python 프로젝트입니다.
+노션에서 내보낸 Markdown 필기를 단원별로 정리하고, 질문과 의미가 가까운 설명과 실습 코드를 찾는 Python 프로젝트입니다.
 
 ## 다른 PC에서 이어가기
 
@@ -48,6 +48,7 @@ python -m venv .venv
 | `prepare_records.py` | 검색용 텍스트, 고유 ID, 출처와 분류 정보 생성 | `data/processed/records.json` |
 | `setup_chroma.py` | 기본 필기 수 확인 및 컬렉션 생성 또는 열기 | `storage/chroma_db/` |
 | `embed_records.py` | 기본 필기 임베딩과 중복 방지 | `learning_notes` 컬렉션 |
+| `search_notes.py` | 질문을 임베딩하고 유사한 기본 필기 검색 | 순위, 코사인 유사도, 본문, 출처 |
 
 ## 로컬 임베딩
 
@@ -57,6 +58,18 @@ python -m venv .venv
 - 필기에는 passage 접두어를 붙입니다. 512토큰을 넘으면 나눠서 처리한 뒤 토큰 수로 가중 평균하고 정규화합니다. 원래 ID와 본문은 유지합니다.
 - 필기를 수정하면 앞의 세 스크립트로 JSON을 갱신하고 embed_records.py를 실행합니다. 새 ID는 추가하고 같은 ID의 변경 사항은 갱신합니다. 변화가 없으면 계산을 건너뜁니다. 기본 목록에서 기존 ID가 사라지면 자동 삭제 없이 중단합니다.
 
+## 유사도 검색
+
+STEP 13을 마친 뒤 프로젝트 폴더에서 실행합니다. 모델과 DB가 준비된 PC에서는 오프라인으로 검색할 수 있습니다.
+
+```powershell
+.\.venv\Scripts\python.exe search_notes.py
+```
+
+- 질문을 입력하면 같은 E5 모델로 질문 벡터를 만들고, 같은 모델 버전으로 저장한 기본 필기 중 가까운 3건을 표시합니다. 빈 줄을 입력하면 종료합니다.
+- 날짜와 단원, 본문 미리보기, 노션 링크를 확인할 수 있습니다. 링크가 없으면 원본 파일 경로를 표시합니다. 실행 명령 끝에 `--full`을 붙이면 검색된 조각의 본문 전체를 볼 수 있습니다.
+- 코사인 유사도는 클수록 두 벡터의 방향이 가깝습니다. 필기와 질문을 모두 단위 벡터로 정규화했으므로 ChromaDB가 반환한 제곱 L2 거리를 `1 - 거리 / 2`로 환산합니다. 질문과 관련이 적어도 순위가 매겨지므로 본문을 함께 확인하세요.
+
 ## 공개 범위
 
-현재 Git은 코드 다섯 개와 README, AGENTS, PROGRESS, CHANGELOG, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.
+현재 Git은 코드 여섯 개와 README, AGENTS, PROGRESS, CHANGELOG, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.

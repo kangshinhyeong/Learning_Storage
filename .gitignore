@@ -11,6 +11,7 @@
 !/prepare_records.py
 !/setup_chroma.py
 !/embed_records.py
+!/search_notes.py
 
 # Local study data, generated artifacts and credentials
 data/
