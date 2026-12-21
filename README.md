@@ -40,6 +40,21 @@ python -m venv .venv
 
 완료된 점검 결과는 `storage/notion_access.json`에만 기록합니다. 페이지 조회 성공 수와 수집 가능한 수를 구분합니다. 휴지통 항목은 수집하지 않습니다. 수집 대상에서 뺀 ID는 비공개 목록의 `excluded_ids`에 기록합니다. 활성 목록과 `approved_count`가 다르거나 제외한 ID가 섞이면 요청하기 전에 중단합니다. 재확인 항목이 있으면 권한과 위치, 제목을 점검하세요. 접근 확인 시각과 수정 시각은 실제 수집 완료 시각과 별개입니다. 다른 PC에서는 공개 저장소와 별도로 비공개 목록을 복원해야 합니다.
 
+## Notion 원본 수집과 검증
+
+STEP 15-3의 저장본은 `data/raw_notion/<수집 시각>/`에 둡니다. 기존 `data/raw/`, 전처리 JSON, 검색 DB는 변경하지 않습니다. 날짜별로 Markdown과 변환 전 본문 `source.txt`, 첨부파일을 보관합니다. 날짜 범위는 첫날 폴더와 목록의 날짜 배열로 표시합니다. 날짜가 없는 노트는 `topics`에 둡니다.
+
+아래 명령은 최근 완료한 저장본의 승인 ID, 원문과 Markdown의 해시, 코드 블록, 첨부파일과 링크를 오프라인에서 검증합니다.
+
+```powershell
+.\.venv\Scripts\python.exe collect_notion.py --verify
+```
+
+- `--api`는 승인 목록과 토큰으로 새로운 저장본을 만듭니다. 이 옵션은 수집할 때만 사용합니다. [Notion Markdown API](https://developers.notion.com/reference/retrieve-page-markdown)로 읽기 전에 해당 페이지의 상태와 상위 경로를 다시 확인합니다. 본문이 잘리거나 첨부 주소를 확인할 수 없으면 완료 처리를 중단합니다.
+- `--connector`는 연결된 Notion에서 별도로 받은 비공개 전송 자료를 입력으로 받습니다. 이번 최초 수집에 사용했습니다. 실제 저장을 검증한 임시 전송 자료는 정리했습니다.
+- `manifest.json`에서 기존 페이지와의 코드·이미지 대조 결과, 원본 위치, 첨부파일과 미지원 블록 수를 확인합니다. 빈 파일 블록과 별칭은 원문에 남겨 두고 다른 페이지는 자동으로 따라가지 않습니다.
+- 수집이 끝나도 검색 대상이 자동으로 바뀌지 않습니다. 이후 정제 단계에서 기존 필기와 변경 사항을 검토합니다.
+
 ## 입력 준비
 
 개인 필기는 저장소에서 제외했습니다. 노션의 Markdown 내보내기 결과를 날짜별로 `data/raw/YYYY-MM-DD/`에 넣습니다. 파일명과 이미지 상대 경로를 유지하세요.
@@ -123,4 +138,4 @@ python -m venv .venv
 
 ## 공개 범위
 
-현재 Git은 코드 열 개와 README, AGENTS, PROGRESS, CHANGELOG, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.
+현재 Git은 코드 열세 개와 README, AGENTS, PROGRESS, CHANGELOG, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.

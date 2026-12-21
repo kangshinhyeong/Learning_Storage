@@ -45,10 +45,14 @@ def read_token():
 
 
 def get_object(kind, object_id, token):
-    """승인된 페이지 또는 상위 블록 하나만 조회한다. 하위 목록은 조회하지 않는다."""
-    if kind not in ("pages", "blocks"):
+    """승인 목록 검사와 별도 수집 명령에서 공통으로 쓰는 읽기 전용 요청이다."""
+    key = UUID(object_id).hex
+    if kind in ("pages", "blocks"):
+        path = f"/v1/{kind}/{key}"
+    elif kind == "markdown":
+        path = f"/v1/pages/{key}/markdown"
+    else:
         raise ValueError("허용하지 않은 요청입니다.")
-    path = f"/v1/{kind}/{UUID(object_id).hex}"
     headers = {"Authorization": "Bearer " + token, "Notion-Version": VERSION,
                "Accept": "application/json"}
     for attempt in range(3):
