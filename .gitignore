@@ -77,6 +77,12 @@
 !/task/step_15_13_relevance/benchmark.py
 !/task/step_15_13_relevance/test_relevance.py
 
+!/task/step_15_14_scope/
+/task/step_15_14_scope/*
+!/task/step_15_14_scope/scope.py
+!/task/step_15_14_scope/benchmark.py
+!/task/step_15_14_scope/test_scope.py
+
 # Local study data, generated artifacts and credentials
 data/
 storage/

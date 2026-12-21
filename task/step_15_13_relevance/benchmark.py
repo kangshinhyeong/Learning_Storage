@@ -191,7 +191,7 @@ def report(data):
 def main():
     raw, prior = inputs(), load("decomposition_comparison.json")
     start = perf_counter()
-    engine = NoteSearch(rerank=True)
+    engine = NoteSearch(rerank=True, mixed_scope=False)
     init = {"search": perf_counter() - start}
     try:
         cases = validate(engine, raw, prior)

@@ -16,6 +16,7 @@ from task.step_14_15_search.retrieval import BM25, fuse, practice_ids
 from task.step_15_10_practice.practice import CODE_POOL, PracticeIndex
 from task.step_15_12_decomposition.decompose import SUB_POOL, calls_in, merge_hits, plan, split_query
 from task.step_15_13_relevance import relevance as policy
+from task.step_15_14_scope.scope import ScopeIndex
 
 MODES = ("hybrid", "vector", "bm25", "practice")
 
@@ -43,7 +44,7 @@ def open_notion():
 
 
 class NoteSearch:
-    def __init__(self, *, legacy=False, rerank=False, independent=True, decompose=True, relevance=True):
+    def __init__(self, *, legacy=False, rerank=False, independent=True, decompose=True, relevance=True, mixed_scope=True):
         if legacy:
             self.client, self.notes = open_notes()
             self.catalog = None
@@ -78,6 +79,8 @@ class NoteSearch:
         self.decompose = decompose
         self.relevance = relevance
         self.known = policy.vocabulary(self.documents)
+        self.mixed_scope = mixed_scope
+        self.scope = ScopeIndex(self.documents, self.known) if self.independent else None
         self.practice = PracticeIndex(self.documents, self.metadata) if not legacy else None
 
     def load_reranker(self):
@@ -180,7 +183,10 @@ class NoteSearch:
             raise ValueError("질문을 입력하세요.")
         active = self.relevance and self.independent and self.rerank
         intent, query, usable, blocked = None, question, [], {}
-        if active:
+        names = []
+        if active and self.mixed_scope:
+            intent, query, usable, blocked, names = self.scope.prepare(question, self.decompose)
+        elif active:
             intent, query, usable, blocked = policy.prepare(question, self.known, self.decompose)
 
         hits, code, parts, extra = [], [], [], []
@@ -194,6 +200,8 @@ class NoteSearch:
                 code, parts, extra = self._expand(query, code, 3)
         if active:
             hits, code, decision = policy.select(hits[:3], code, intent, usable, blocked, self.practice.bm25)
+            if self.mixed_scope:
+                decision.update(identifiers=names, retrieval_query=query)
         if self.independent:
             practice = [h["id"] for h in code]
         else:
@@ -225,6 +233,8 @@ class NoteSearch:
 def show_context(context, catalog, full=False):
     if "intent" in context:
         print(f"질문 유형 | {policy.INTENTS[context['intent']]} | {policy.LABELS[context['support']]}")
+        if context.get("identifiers"):
+            print("사용자 지정 이름 | " + ", ".join(context["identifiers"]))
         if context["unknown_terms"]:
             print("저장된 필기에서 확인하지 못한 용어 | " + ", ".join(context["unknown_terms"]))
         if context["missing"]:
@@ -287,6 +297,7 @@ def main():
     parser.add_argument("--section-only", action="store_true", help="기존 상위 필기 단원에서만 실습 코드 선택")
     parser.add_argument("--no-decompose", action="store_true", help="복합 질문 분해 끄기")
     parser.add_argument("--no-filter", action="store_true", help="통합 검색에서 STEP 15-13 필터 끄기")
+    parser.add_argument("--no-mixed-scope", action="store_true", help="STEP 15-13의 용어 판정 방식 사용")
     args = parser.parse_args()
     if args.rerank and args.mode in ("bm25", "vector"):
         parser.error("--rerank는 context, hybrid, practice에서 사용할 수 있습니다.")
@@ -299,7 +310,8 @@ def main():
 
     try:
         engine = NoteSearch(legacy=args.legacy, rerank=args.rerank, independent=not args.section_only,
-                            decompose=not args.no_decompose, relevance=not args.no_filter)
+                            decompose=not args.no_decompose, relevance=not args.no_filter,
+                            mixed_scope=not args.no_mixed_scope)
         print(f"검색 대상 | {'Markdown' if args.legacy else 'Notion'} {engine.count}건")
         if engine.independent and args.mode in ("context", "practice"):
             print(f"실습 코드 별도 검색 | {len(engine.practice.documents)}건")
