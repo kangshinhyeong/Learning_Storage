@@ -15,6 +15,7 @@
 !/retrieval.py
 !/evaluate_search.py
 !/build_catalog.py
+!/check_notion.py
 
 # Local study data, generated artifacts and credentials
 data/
