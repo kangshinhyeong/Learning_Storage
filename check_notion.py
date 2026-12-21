@@ -23,8 +23,13 @@ def load_scope(path=LIST):
     data = json.loads(path.read_text(encoding="utf-8"))
     root = UUID(data["root_id"]).hex
     pages = {UUID(item["id"]).hex: item["title"] for item in data["pages"]}
-    if len(pages) != 36 or len(pages) != len(data["pages"]) or root in pages:
-        raise ValueError("승인한 36개 페이지와 목록이 다르거나 중복됩니다.")
+    excluded = {UUID(key).hex for key in data.get("excluded_ids", [])}
+    if not pages or len(pages) != len(data["pages"]) or root in pages:
+        raise ValueError("승인 목록이 비었거나 중복 ID 또는 상위 페이지가 있습니다.")
+    if excluded.intersection(pages):
+        raise ValueError("제외한 페이지가 승인 목록에 포함되어 있습니다.")
+    if data.get("approved_count") != len(pages):
+        raise ValueError("승인 건수와 목록이 다릅니다. 최신 비공개 승인 목록을 확인하세요.")
     if any(not isinstance(t, str) or not t.strip() for t in pages.values()):
         raise ValueError("페이지 제목이 비어 있습니다.")
     return root, pages
