@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-folder = Path(__file__).resolve().parent / "data" / "processed"
+folder = Path(__file__).resolve().parents[2] / "data" / "processed"
 documents = json.loads((folder / "documents.json").read_text(encoding="utf-8"))
 chunks = []
 

@@ -2,13 +2,22 @@
 
 노션에서 내보낸 Markdown 필기를 단원별로 정리하고, 질문과 의미가 가까운 설명과 실습 코드를 찾는 Python 프로젝트입니다.
 
+## 폴더 구성
+
+- `task/`에는 실습 단계별 Python 코드를 둡니다. 01~11은 Markdown 처리, 12~13은 벡터화, 14~15는 검색, 15-1~15-7은 Notion 수집부터 자동 갱신까지 담당합니다.
+- `docs/`에는 진행 상황과 변경 이력을 둡니다. 프로젝트 루트에서 아래 명령을 실행하세요.
+- `data/Object Store/`는 원본을, `data/processed_notion/`은 정제 결과를 보관합니다.
+- `storage/Vector Database/`는 벡터 DB, `storage/Data Catalog/`는 수집 시각별 카탈로그입니다.
+
+다른 PC에서 예전 경로의 비공개 자료를 복원하면 먼저 이름과 저장된 출처 경로를 확인하세요. Git은 로컬 DB와 필기를 옮기지 않습니다. 기존 DB를 보존하고 새 경로에서 STEP 15-4부터 15-6까지 재구성할 수 있습니다.
+
 ## 다른 PC에서 이어가기
 
 이미 프로젝트가 있다면 해당 폴더를 Codex에서 열고 **작업 이어서 진행해줘**라고 입력합니다. 저장소를 다시 복제할 필요가 없습니다.
 
 - [AGENTS.md](AGENTS.md)는 최신 코드 확인, 실습 진행, 안전한 마무리 절차를 설명합니다.
-- [PROGRESS.md](PROGRESS.md)는 마지막 검증 결과와 다음 작업을 기록합니다.
-- [CHANGELOG.md](CHANGELOG.md)는 주요 변경 사항을 최신순으로 정리합니다.
+- [docs/PROGRESS.md](docs/PROGRESS.md)는 마지막 검증 결과와 다음 작업을 기록합니다.
+- [docs/CHANGELOG.md](docs/CHANGELOG.md)는 주요 변경 사항을 최신순으로 정리합니다.
 
 단계가 끝나면 공개 가능한 변경을 GitHub에 반영했는지 확인합니다. 중간에 자리를 옮길 때는 **오늘 작업 마무리해줘**라고 요청하세요. 새 PC에서는 Git과 Python을 준비하고 처음 푸시할 때 GitHub 인증이 필요할 수 있습니다.
 
@@ -32,8 +41,8 @@ python -m venv .venv
 3. 다음 명령으로 먼저 로컬 목록을 검사한 뒤, 두 번째 명령이 입력을 요청할 때만 토큰을 붙여넣습니다. 토큰을 채팅·소스·명령행 인자에 넣지 마세요.
 
 ```powershell
-.\.venv\Scripts\python.exe check_notion.py --offline
-.\.venv\Scripts\python.exe check_notion.py
+.\.venv\Scripts\python.exe task/step_15_01_03_collect/check_notion.py --offline
+.\.venv\Scripts\python.exe task/step_15_01_03_collect/check_notion.py
 ```
 
 프로그램은 전용 환경 변수 `NOTION_CAMPUS_TOKEN`이 설정된 경우 그 값을 우선 사용합니다. 토큰은 파일에 저장하지 않습니다. 승인된 ID로 [페이지 속성](https://developers.notion.com/reference/retrieve-a-page)을 조회하고 ID·제목·휴지통 상태를 대조합니다. [토글 등 상위 블록](https://developers.notion.com/reference/parent-object)이 있으면 해당 블록의 부모를 따라가 처음 만나는 페이지가 지정된 루트인지 확인합니다. 블록 응답에서 상위 경로만 일시적으로 보관하며 필기 본문과 첨부파일은 수집하지 않습니다.
@@ -42,12 +51,12 @@ python -m venv .venv
 
 ## Notion 원본 수집과 검증
 
-STEP 15-3의 저장본은 `data/raw_notion/<수집 시각>/`에 둡니다. 기존 `data/raw/`, 전처리 JSON, 검색 DB는 변경하지 않습니다. 날짜별로 Markdown과 변환 전 본문 `source.txt`, 첨부파일을 보관합니다. 날짜 범위는 첫날 폴더와 목록의 날짜 배열로 표시합니다. 날짜가 없는 노트는 `topics`에 둡니다.
+STEP 15-3의 저장본은 `data/Object Store/<수집 시각>/`에 둡니다. 기존 `data/raw/`, 전처리 JSON, 검색 DB는 변경하지 않습니다. 날짜별로 Markdown과 변환 전 본문 `source.txt`, 첨부파일을 보관합니다. 날짜 범위는 첫날 폴더와 목록의 날짜 배열로 표시합니다. 날짜가 없는 노트는 `topics`에 둡니다.
 
 아래 명령은 최근 완료한 저장본의 승인 ID, 원문과 Markdown의 해시, 코드 블록, 첨부파일과 링크를 오프라인에서 검증합니다.
 
 ```powershell
-.\.venv\Scripts\python.exe collect_notion.py --verify
+.\.venv\Scripts\python.exe task/step_15_01_03_collect/collect_notion.py --verify
 ```
 
 - `--api`는 승인 목록과 토큰으로 새로운 저장본을 만듭니다. 이 옵션은 수집할 때만 사용합니다. [Notion Markdown API](https://developers.notion.com/reference/retrieve-page-markdown)로 읽기 전에 해당 페이지의 상태와 상위 경로를 다시 확인합니다. 본문이 잘리거나 첨부 주소를 확인할 수 없으면 완료 처리를 중단합니다.
@@ -60,7 +69,7 @@ STEP 15-3의 저장본은 `data/raw_notion/<수집 시각>/`에 둡니다. 기�
 현재 승인 목록, 최신 수집 폴더와 로컬 E5 토크나이저가 필요합니다. 아래 명령은 로컬 파일만 읽으며 Notion을 호출하거나 벡터를 저장하지 않습니다.
 
 ```powershell
-.\.venv\Scripts\python.exe clean_notion.py
+.\.venv\Scripts\python.exe task/step_15_04_clean/clean_notion.py
 ```
 
 `data/processed_notion/<수집 시각>/`에 다음 파일을 만듭니다. 같은 저장본으로 다시 실행하면 해당 폴더의 정제 파일을 갱신합니다.
@@ -77,11 +86,11 @@ STEP 15-3의 저장본은 `data/raw_notion/<수집 시각>/`에 둡니다. 기�
 STEP 15-4를 마친 뒤 아래 명령을 실행합니다. 기존 STEP 13의 로컬 E5 모델을 재사용합니다.
 
 ```powershell
-.\.venv\Scripts\python.exe embed_notion.py
-.\.venv\Scripts\python.exe embed_notion.py --verify
+.\.venv\Scripts\python.exe task/step_15_05_embed/embed_notion.py
+.\.venv\Scripts\python.exe task/step_15_05_embed/embed_notion.py --verify
 ```
 
-- 최신 저장본의 승인 목록과 정제 결과를 대조합니다. 기본 조각만 `storage/chroma_db/`의 별도 컬렉션 `learning_notes_notion_<수집 시각>`에 저장합니다. 기존 `learning_notes`와 검색 명령은 그대로 유지됩니다.
+- 최신 저장본의 승인 목록과 정제 결과를 대조합니다. 기본 조각만 `storage/Vector Database/`의 별도 컬렉션 `learning_notes_notion_<수집 시각>`에 저장합니다. 기존 `learning_notes`와 검색 명령은 그대로 유지됩니다.
 - 512토큰을 넘으면 나눠서 임베딩하고 토큰 수에 따라 가중 평균을 구한 뒤 정규화합니다. 조각마다 384차원 벡터를 하나씩 저장합니다. 새 컬렉션의 코사인 유사도는 1에서 반환 거리를 뺀 값입니다.
 - 같은 저장본으로 재실행하면 빠진 ID만 추가합니다. 저장된 본문, 메타데이터 또는 모델 버전이 다르면 기존 자료를 보존하고 중단합니다.
 - `--verify`는 임베딩을 새로 계산하지 않고 ID, 본문, 메타데이터, 벡터 차원과 길이를 확인합니다. 현재 기준은 저장 744건, 재실행 시 신규 0건입니다.
@@ -89,21 +98,41 @@ STEP 15-4를 마친 뒤 아래 명령을 실행합니다. 기존 STEP 13의 로�
 ## STEP 15-6 스토리지 통합 점검
 
 ```powershell
-.\.venv\Scripts\python.exe catalog_notion.py
-.\.venv\Scripts\python.exe catalog_notion.py --verify
+.\.venv\Scripts\python.exe task/step_15_06_catalog/catalog_notion.py
+.\.venv\Scripts\python.exe task/step_15_06_catalog/catalog_notion.py --verify
 ```
 
 첫 명령은 최신 저장본을 다시 정제해 STEP 15-4의 파일과 대조하고, STEP 15-5의 컬렉션을 읽어 카탈로그와 보고서를 만듭니다. 두 번째 명령은 파일을 교체하지 않고 변경 여부를 확인합니다. 다른 PC에서도 원본과 임베딩을 복구한 뒤 카탈로그를 로컬에서 생성하세요.
 
 | 역할 | 경로 | 구성 |
 | --- | --- | --- |
-| Object Store | `data/raw_notion/<수집 시각>/` | 로컬 파일로 원문, Markdown, 이미지와 검증 목록을 보관합니다. |
-| Vector Database | `storage/chroma_db/` | 수집 시각별 컬렉션에 기본 자료의 ID, 검색 본문, 출처 정보와 벡터를 저장합니다. |
-| Data Catalog | `storage/catalog_notion/<수집 시각>/` | `catalog.json`에 문서와 조각의 관계를, `report.md`에 문서별 점검 결과를 기록합니다. |
+| Object Store | `data/Object Store/<수집 시각>/` | 로컬 파일로 원문, Markdown, 이미지와 검증 목록을 보관합니다. |
+| Vector Database | `storage/Vector Database/` | 수집 시각별 컬렉션에 기본 자료의 ID, 검색 본문, 출처 정보와 벡터를 저장합니다. |
+| Data Catalog | `storage/Data Catalog/<수집 시각>/` | `catalog.json`에 문서와 조각의 관계를, `report.md`에 문서별 점검 결과를 기록합니다. |
 
 검색 결과 ID로 카탈로그의 `records`를 조회하면 원본 Markdown의 시작 줄과 끝 줄이 나옵니다. 줄 번호는 1부터 세며 양 끝을 포함합니다. `page_id`로 `sources`를 조회하면 원문, 첨부 위치와 해당 문서의 모든 조각 ID를 확인할 수 있습니다. 조각 밖의 이미지에는 원본 줄만 기록합니다.
 
 현재 원본 35개에서 862건을 만들었고, 기본 744건은 DB에 저장했습니다. 나머지 118건은 카탈로그에 분류 사유와 함께 남겼습니다. 검증 명령은 벡터를 다시 추론하지 않고 차원, 길이와 기존 카탈로그에 기록한 벡터 해시를 대조합니다. 아래의 기존 실습용 검색 명령은 아직 83건을 사용합니다.
+
+## STEP 15-7 Notion 업데이트
+
+기본 상태에서는 실행되지 않습니다. Windows 예약 작업을 만들지 않습니다. 모의 테스트는 로컬 모델과 임시 DB를 사용합니다.
+
+```powershell
+.\.venv\Scripts\python.exe task/step_15_07_update/test_update.py
+```
+
+실제 연결은 승인 목록과 토큰이 필요합니다. 터미널의 숨김 입력을 사용하고 토큰을 파일이나 명령 인수에 넣지 마세요. 필요한 동작 하나를 선택하세요.
+
+| 명령 | 동작 |
+| --- | --- |
+| `.\.venv\Scripts\python.exe task/step_15_07_update/update_notion.py --plan` | 승인한 페이지의 메타데이터를 조회하고 수집 대상 수를 표시합니다. |
+| `.\.venv\Scripts\python.exe task/step_15_07_update/update_notion.py --once` | 한 번 갱신합니다. |
+| `.\.venv\Scripts\python.exe task/step_15_07_update/update_notion.py --watch 60` | 즉시 확인하고 각 실행이 끝난 뒤 60분을 기다립니다. 숫자는 원하는 분 단위로 바꿀 수 있습니다. Ctrl+C 또는 터미널 종료로 중지합니다. |
+
+첫 실행은 기존 연결 도구의 조회 시각을 수집 기준으로 쓸 수 없어 승인된 35개의 본문과 첨부를 새로 받습니다. 이후 변경이 없으면 새 저장본을 만들지 않습니다. 변경이 있으면 해당 필기만 다시 받고 나머지 원본은 로컬에서 복사합니다. 새 저장본 전체를 정제하고, 같은 모델과 ID로 본문이 일치하는 벡터는 재사용합니다.
+
+신규 페이지를 자동 탐색하거나 추가하지 않습니다. 휴지통, 접근 불가, 제목·경로 변경, 승인 목록 불일치는 재확인이 필요합니다. 수집 중 변경이나 검증 실패 시 이전 저장본을 유지합니다. 미완료 후보에는 원본 폴더 옆에 같은 이름의 `.pending` 파일이 남고 기본 실행에서 제외됩니다. 저장본과 컬렉션을 자동 삭제하지 않으므로 디스크 사용량이 늘어날 수 있습니다.
 
 ## 입력 준비
 
@@ -116,12 +145,12 @@ STEP 15-4를 마친 뒤 아래 명령을 실행합니다. 기존 STEP 13의 로�
 ## 실행 순서
 
 ```powershell
-.\.venv\Scripts\python.exe loader.py
-.\.venv\Scripts\python.exe chunker.py
-.\.venv\Scripts\python.exe prepare_records.py
-.\.venv\Scripts\python.exe setup_chroma.py
-.\.venv\Scripts\python.exe embed_records.py
-.\.venv\Scripts\python.exe build_catalog.py
+.\.venv\Scripts\python.exe task/step_01_09_load/loader.py
+.\.venv\Scripts\python.exe task/step_10_chunk/chunker.py
+.\.venv\Scripts\python.exe task/step_11_records/prepare_records.py
+.\.venv\Scripts\python.exe task/step_12_13_vectors/setup_chroma.py
+.\.venv\Scripts\python.exe task/step_12_13_vectors/embed_records.py
+.\.venv\Scripts\python.exe task/step_14_15_search/build_catalog.py
 ```
 
 | 파일 | 처리 내용 | 결과 |
@@ -129,7 +158,7 @@ STEP 15-4를 마친 뒤 아래 명령을 실행합니다. 기존 STEP 13의 로�
 | `loader.py` | 본문과 코드를 단원별로 정리하고 저장 전후 데이터 비교 | `data/processed/documents.json` |
 | `chunker.py` | 소단원과 실습 설명을 기준으로 분할 | `data/processed/chunks.json` |
 | `prepare_records.py` | 검색용 텍스트, 고유 ID, 출처와 분류 정보 생성 | `data/processed/records.json` |
-| `setup_chroma.py` | 기본 필기 수 확인 및 컬렉션 생성 또는 열기 | `storage/chroma_db/` |
+| `setup_chroma.py` | 기본 필기 수 확인 및 컬렉션 생성 또는 열기 | `storage/Vector Database/` |
 | `embed_records.py` | 기본 필기 임베딩과 중복 방지 | `learning_notes` 컬렉션 |
 | `build_catalog.py` | 원본 위치와 검색 레코드, DB 저장 여부 대조 | `storage/catalog.json` |
 | `search_notes.py` | 관련 필기와 실습 코드 통합 검색 | 본문과 출처, 검색 방식별 순위 |
@@ -156,7 +185,7 @@ STEP 15-4를 마친 뒤 아래 명령을 실행합니다. 기존 STEP 13의 로�
 위 준비를 마치고 프로젝트 폴더에서 실행합니다. 모델과 DB가 준비된 PC에서는 오프라인으로 검색할 수 있습니다.
 
 ```powershell
-.\.venv\Scripts\python.exe search_notes.py
+.\.venv\Scripts\python.exe task/step_14_15_search/search_notes.py
 ```
 
 질문을 연속으로 입력할 수 있습니다. 빈 줄로 종료합니다. 본문 전체를 보려면 명령 끝에 `--full`을 붙이세요.
@@ -177,12 +206,12 @@ STEP 15-4를 마친 뒤 아래 명령을 실행합니다. 기존 STEP 13의 로�
 - 실습 모드는 하이브리드 상위 3건과 같은 원본·대단원·소단원의 코드 조각을 하이브리드 순서대로 추립니다. 소단원이 없는 도입부는 대단원까지 범위를 넓힙니다. 관련 코드가 다른 단원에만 있으면 빠질 수 있습니다.
 
 ```powershell
-.\.venv\Scripts\python.exe search_notes.py --mode practice --full
+.\.venv\Scripts\python.exe task/step_14_15_search/search_notes.py --mode practice --full
 ```
 
 ## 로컬 평가
 
-비공개 평가 자료가 있는 PC에서 `.\.venv\Scripts\python.exe evaluate_search.py`를 실행합니다. 문항과 근거 ID가 담긴 `data/evaluation/step14_1.json`은 공개 저장소에서 제외합니다. 이 파일이 없어도 검색은 가능합니다.
+비공개 평가 자료가 있는 PC에서 `.\.venv\Scripts\python.exe task/step_14_15_search/evaluate_search.py`를 실행합니다. 문항과 근거 ID가 담긴 `data/evaluation/step14_1.json`은 공개 저장소에서 제외합니다. 이 파일이 없어도 검색은 가능합니다.
 
 평가표의 숫자는 문항별로 필요한 근거를 모두 찾기까지의 최소 검색 건수입니다. 각 그룹에서 하나 이상의 근거가 필요하며, 3 이하이면 상위 3건으로 충족합니다. 설명과 실제 구현 코드의 기준은 별도로 관리합니다. 이 평가는 검색 결과에 필요한 필기가 있는지 측정합니다.
 

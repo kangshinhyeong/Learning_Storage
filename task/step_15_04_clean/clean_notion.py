@@ -5,8 +5,14 @@ import re
 
 from tokenizers import Tokenizer
 
-from collect_notion import BASE, SNAPSHOTS, read, scope, verify, write
-from notion_markdown import code_blocks, digest
+from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from task.step_15_01_03_collect.collect_notion import BASE, snapshots, read, scope, verify, write
+from task.step_15_01_03_collect.notion_markdown import code_blocks, digest
 
 OUTPUT = BASE / "data" / "processed_notion"
 TOKENIZER = BASE / "storage" / "e5" / "onnx" / "tokenizer.json"
@@ -329,11 +335,8 @@ def report(docs, chunks, pages):
     return "\n".join(lines) + "\n"
 
 
-def main():
-    snapshots = sorted(path.parent for path in SNAPSHOTS.glob("20*Z/manifest.json"))
-    if not snapshots:
-        raise FileNotFoundError("STEP 15-3 저장본이 필요합니다.")
-    snapshot = snapshots[-1]
+def clean(snapshot):
+    """지정한 저장본만 정제한다."""
     verify(snapshot, scope())
     pages = read(snapshot / "manifest.json")["pages"]
     tokenizer = Tokenizer.from_file(str(TOKENIZER)).compile()
@@ -352,6 +355,14 @@ def main():
         write(path, data)
     check(*(read(path) for path in paths))
     (out / "report.md").write_text(summary, encoding="utf-8")
+    return out, summary
+
+
+def main():
+    folders = snapshots()
+    if not folders:
+        raise FileNotFoundError("STEP 15-3 저장본이 필요합니다.")
+    out, summary = clean(folders[-1])
     print(summary)
     print("저장 및 재검증 완료 |", out.relative_to(BASE))
 

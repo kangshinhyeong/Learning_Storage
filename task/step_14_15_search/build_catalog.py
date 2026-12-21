@@ -5,14 +5,19 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from embed_records import BASE, STORAGE, VERSION
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from task.step_12_13_vectors.embed_records import BASE, STORAGE, VERSION
 import chromadb
 from chromadb.errors import NotFoundError
 
 
 def open_notes():
     """기존 DB만 연다. 카탈로그를 만드는 동안 벡터는 수정하지 않는다."""
-    path = STORAGE / "chroma_db"
+    path = STORAGE / "Vector Database"
     if not (path / "chroma.sqlite3").is_file():
         raise RuntimeError("저장소가 없습니다. embed_records.py를 먼저 실행하세요.")
     client = chromadb.PersistentClient(path=str(path))

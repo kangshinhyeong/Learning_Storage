@@ -1,9 +1,15 @@
 """STEP 15. 관련 필기와 실습 코드를 출처와 연결해 한 번에 검색한다."""
 import argparse
 
-from build_catalog import open_notes, sync_catalog
-from embed_records import LocalE5, VERSION
-from retrieval import BM25, fuse, practice_ids
+from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from task.step_14_15_search.build_catalog import open_notes, sync_catalog
+from task.step_12_13_vectors.embed_records import LocalE5, VERSION
+from task.step_14_15_search.retrieval import BM25, fuse, practice_ids
 
 MODES = ("hybrid", "vector", "bm25", "practice")
 

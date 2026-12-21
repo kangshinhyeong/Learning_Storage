@@ -5,7 +5,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-folder = Path(__file__).resolve().parent / "data" / "processed"
+folder = Path(__file__).resolve().parents[2] / "data" / "processed"
 chunks = json.loads((folder / "chunks.json").read_text(encoding="utf-8"))
 
 

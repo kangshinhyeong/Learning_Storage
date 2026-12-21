@@ -9,11 +9,16 @@ import chromadb
 import numpy as np
 from tokenizers import Tokenizer
 
-from clean_notion import OUTPUT, TOKENIZER, process
-from collect_notion import BASE, SNAPSHOTS, read
-from embed_notion import DIMENSION, inspect_saved, load_records
-from embed_records import STORAGE, VERSION
-from notion_markdown import digest
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from task.step_15_04_clean.clean_notion import OUTPUT, TOKENIZER, process
+from task.step_15_01_03_collect.collect_notion import BASE, SNAPSHOTS, read
+from task.step_15_05_embed.embed_notion import DIMENSION, inspect_saved, load_records
+from task.step_12_13_vectors.embed_records import STORAGE, VERSION
+from task.step_15_01_03_collect.notion_markdown import digest
 
 
 def relative(path):
@@ -22,7 +27,7 @@ def relative(path):
 
 def check_vectors(name, selected):
     """저장된 본문과 메타데이터를 확인하고 ID별 벡터 지문을 남긴다."""
-    db = STORAGE / "chroma_db"
+    db = STORAGE / "Vector Database"
     if not (db / "chroma.sqlite3").is_file():
         raise FileNotFoundError("STEP 15-5 저장소가 필요합니다.")
     client = chromadb.PersistentClient(path=str(db))
@@ -153,23 +158,28 @@ def save(path, content, verify_only):
     Path(temp.name).replace(path)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify", action="store_true", help="저장된 카탈로그와 보고서만 대조")
-    args = parser.parse_args()
-    name, selected = load_records()
+def sync(snapshot=None, verify_only=False):
+    name, selected = load_records(snapshot)
     snapshot = SNAPSHOTS / name.removeprefix("learning_notes_notion_")
     pages = read(snapshot / "manifest.json")["pages"]
     docs, records = check_sources(snapshot, pages, OUTPUT / snapshot.name)
     vectors = check_vectors(name, selected)
     catalog = build(snapshot, name, pages, docs, records, vectors)
-    folder = STORAGE / "catalog_notion" / snapshot.name
+    folder = STORAGE / "Data Catalog" / snapshot.name
     summary = summarize(catalog)
     content = (json.dumps(catalog, ensure_ascii=False, indent=2) + "\n").encode()
-    save(folder / "catalog.json", content, args.verify)
-    save(folder / "report.md", summary.encode(), args.verify)
+    save(folder / "catalog.json", content, verify_only)
+    save(folder / "report.md", summary.encode(), verify_only)
     if read(folder / "catalog.json") != catalog:
         raise RuntimeError("저장 후 카탈로그 대조 실패")
+    return folder, summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify", action="store_true", help="저장된 카탈로그와 보고서만 대조")
+    args = parser.parse_args()
+    folder, summary = sync(verify_only=args.verify)
     print("\n".join(summary.splitlines()[4:8]))
     print("통합 점검 완료 |", relative(folder))
 

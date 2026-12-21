@@ -3,9 +3,14 @@ import json
 from hashlib import sha256
 from pathlib import Path
 
-from search_notes import NoteSearch
+import sys
 
-DATA = Path(__file__).resolve().parent / "data"
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from task.step_14_15_search.search_notes import NoteSearch
+
+DATA = Path(__file__).resolve().parents[2] / "data"
 FOLDER = DATA / "evaluation"
 MODES = ("vector", "bm25", "hybrid", "practice")
 

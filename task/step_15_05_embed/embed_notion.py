@@ -2,19 +2,26 @@
 import argparse
 from collections import Counter
 
-from embed_records import STORAGE, VERSION, LocalE5, chromadb, np
-from collect_notion import SNAPSHOTS, read, scope, verify
-from clean_notion import OUTPUT, check, report
+from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from task.step_12_13_vectors.embed_records import STORAGE, VERSION, LocalE5, chromadb, np
+from task.step_15_01_03_collect.collect_notion import snapshots, read, scope, verify
+from task.step_15_04_clean.clean_notion import OUTPUT, check, report
 
 BATCH_SIZE = 32
 DIMENSION = 384
 
 
-def load_records():
-    snapshots = sorted(p.parent for p in SNAPSHOTS.glob("20*Z/manifest.json"))
-    if not snapshots:
-        raise FileNotFoundError("STEP 15-3 저장본이 필요합니다.")
-    snapshot = snapshots[-1]
+def load_records(snapshot=None):
+    if snapshot is None:
+        folders = snapshots()
+        if not folders:
+            raise FileNotFoundError("STEP 15-3 저장본이 필요합니다.")
+        snapshot = folders[-1]
     verify(snapshot, scope())
     pages = read(snapshot / "manifest.json")["pages"]
     folder = OUTPUT / snapshot.name
@@ -87,7 +94,7 @@ def main():
     parser.add_argument("--verify", action="store_true", help="추가 저장 없이 기존 컬렉션만 확인")
     args = parser.parse_args()
     name, selected = load_records()
-    client = chromadb.PersistentClient(path=str(STORAGE / "chroma_db"))
+    client = chromadb.PersistentClient(path=str(STORAGE / "Vector Database"))
     if args.verify:
         collection = client.get_collection(name, embedding_function=None)
     else:

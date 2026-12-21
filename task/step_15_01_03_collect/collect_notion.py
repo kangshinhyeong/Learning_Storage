@@ -7,10 +7,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
-from check_notion import BASE, LIST, REPORT, load_scope
-from notion_markdown import code_blocks, compare_original, digest, media_refs, render
+import sys
 
-SNAPSHOTS = BASE / "data" / "raw_notion"
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from task.step_15_01_03_collect.check_notion import BASE, LIST, REPORT, load_scope
+from task.step_15_01_03_collect.notion_markdown import code_blocks, compare_original, digest, media_refs, render
+
+SNAPSHOTS = BASE / "data" / "Object Store"
+
+
+def snapshots():
+    """수집과 통합 검증을 마치지 않은 후보는 기본 명령에서 제외한다."""
+    return sorted(p.parent for p in SNAPSHOTS.glob("20*Z/manifest.json")
+                  if not p.parent.with_suffix(".pending").exists())
 
 
 def read(path):
@@ -141,7 +152,7 @@ def collect(pages, source, provider):
     write(tmp / "manifest.json", {"created_utc": stamp, "provider": provider, "pages": rows})
     verify(tmp, pages)
     tmp.rename(SNAPSHOTS / stamp)
-    print(f"저장 완료 | data/raw_notion/{stamp}")
+    print(f"저장 완료 | data/Object Store/{stamp}")
 
 
 def main():
@@ -153,14 +164,14 @@ def main():
     args = parser.parse_args()
     pages = scope()
     if args.verify:
-        folders = sorted(p.parent for p in SNAPSHOTS.glob("20*Z/manifest.json"))
+        folders = snapshots()
         if not folders:
             raise ValueError("검증할 저장본이 없습니다.")
         verify(folders[-1], pages)
     elif args.connector:
         collect(pages, from_connector(args.connector, pages), "Notion connector")
     else:
-        from notion_api import live_pages
+        from task.step_15_01_03_collect.notion_api import live_pages
         collect(pages, live_pages(), "Notion REST API")
 
 

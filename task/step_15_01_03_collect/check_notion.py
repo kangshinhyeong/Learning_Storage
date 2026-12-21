@@ -11,7 +11,7 @@ from http.client import HTTPSConnection, HTTPException
 from pathlib import Path
 from uuid import UUID
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[2]
 LIST = BASE / "data" / "notion" / "approved_pages.json"
 REPORT = BASE / "storage" / "notion_access.json"
 VERSION = "2026-12-01"

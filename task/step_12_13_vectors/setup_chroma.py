@@ -4,9 +4,9 @@ from pathlib import Path
 
 import chromadb
 
-base_dir = Path(__file__).resolve().parent
+base_dir = Path(__file__).resolve().parents[2]
 records_path = base_dir / "data" / "processed" / "records.json"
-db_path = base_dir / "storage" / "chroma_db"
+db_path = base_dir / "storage" / "Vector Database"
 
 # 우선 기본 필기만 검색 대상으로 선택
 records = json.loads(records_path.read_text(encoding="utf-8"))

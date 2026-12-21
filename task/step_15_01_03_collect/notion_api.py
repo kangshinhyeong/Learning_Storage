@@ -6,8 +6,14 @@ from http.client import HTTPSConnection, HTTPException
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from check_notion import get_object, load_scope, read_token, verify
-from notion_markdown import media_refs
+from pathlib import Path
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from task.step_15_01_03_collect.check_notion import get_object, load_scope, read_token, verify
+from task.step_15_01_03_collect.notion_markdown import media_refs
 
 
 def download(ref):
@@ -31,6 +37,26 @@ def download(ref):
         conn.close()
 
 
+def fetch_body(key, token, page):
+    result = get_object("markdown", key, token)
+    if not result or result.get("object") != "page_markdown" or UUID(result["id"]).hex != key:
+        raise RuntimeError("페이지 본문 응답을 확인하세요.")
+    if result.get("truncated") is not False:
+        raise RuntimeError("본문이 잘려서 저장을 중단했습니다.")
+    body = result["markdown"]
+    blobs = {ref: download(ref) for ref in media_refs(body)}
+    if "x-amz-signature=" in body.lower():
+        rest = body
+        for ref in blobs:
+            rest = rest.replace(ref, "")
+        if "x-amz-signature=" in rest.lower():
+            raise ValueError("처리되지 않은 임시 링크가 있습니다.")
+    return body, blobs, {
+        "last_edited_time": page["last_edited_time"],
+        "unknown_blocks": len(result.get("unknown_block_ids", [])),
+    }
+
+
 def live_pages():
     root, pages = load_scope()
     token = read_token()
@@ -43,23 +69,7 @@ def live_pages():
             if status != "확인":
                 raise RuntimeError(f"{i}번 페이지 | {status} | 수집 중단")
             time.sleep(0.35)
-            result = get_object("markdown", key, token)
-            if not result or result.get("object") != "page_markdown" or UUID(result["id"]).hex != key:
-                raise RuntimeError("페이지 본문 응답을 확인하세요.")
-            if result.get("truncated") is not False:
-                raise RuntimeError("본문이 잘려서 저장을 중단했습니다.")
-            body = result["markdown"]
-            blobs = {ref: download(ref) for ref in media_refs(body)}
-            if "x-amz-signature=" in body.lower():
-                rest = body
-                for ref in blobs:
-                    rest = rest.replace(ref, "")
-                if "x-amz-signature=" in rest.lower():
-                    raise ValueError("처리되지 않은 임시 링크가 있습니다.")
-            yield key, body, blobs, {
-                "last_edited_time": page["last_edited_time"],
-                "unknown_blocks": len(result.get("unknown_block_ids", [])),
-            }
+            yield key, *fetch_body(key, token, page)
             time.sleep(0.35)
         except (OSError, HTTPException, KeyError, TypeError, AttributeError, ValueError):
             raise RuntimeError(f"{i}번 페이지 본문 또는 첨부 응답을 확인하세요.") from None

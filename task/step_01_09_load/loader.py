@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-base_dir = Path(__file__).resolve().parent
+base_dir = Path(__file__).resolve().parents[2]
 raw_dir = base_dir / "data" / "raw"
 md_files = sorted(raw_dir.rglob("*.md"))
 if not md_files:

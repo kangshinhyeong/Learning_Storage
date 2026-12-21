@@ -12,7 +12,7 @@ import onnxruntime as ort
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[2]
 STORAGE = BASE / "storage"
 MODEL = "intfloat/multilingual-e5-small"
 REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
@@ -78,7 +78,7 @@ def main():
     if not selected or len(ids) != len(selected):
         raise ValueError("기본 필기가 없거나 ID가 중복됐습니다.")
 
-    client = chromadb.PersistentClient(path=str(STORAGE / "chroma_db"))
+    client = chromadb.PersistentClient(path=str(STORAGE / "Vector Database"))
     notes = client.get_or_create_collection("learning_notes", embedding_function=None)
     saved = notes.get(include=["documents", "metadatas"])
     existing = {}
