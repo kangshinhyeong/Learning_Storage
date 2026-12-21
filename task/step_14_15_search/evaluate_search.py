@@ -27,14 +27,14 @@ def coverage_rank(ids, groups):
     return max(required, default=None)
 
 
-def compare(engine, cases):
+def compare(engine, cases, *, check_baseline=True):
     rows = []
     for case in cases:
         row = {}
         for mode in MODES:
             hits = engine.search(case["question"], top_k=engine.count, mode=mode)
             ids = [hit["id"] for hit in hits]
-            if mode == "vector" and ids[:3] != case["baseline_top3"]:
+            if check_baseline and mode == "vector" and ids[:3] != case["baseline_top3"]:
                 raise ValueError("기존 벡터 순위가 달라졌습니다. 평가 기준을 확인하세요.")
             row[mode] = {
                 "rank": coverage_rank(ids, case["groups"]),
@@ -56,7 +56,7 @@ def main():
         raise SystemExit("기준 필기가 변경됐습니다. 평가용 근거 ID를 다시 확인하세요.")
 
     cases = fixture["cases"]
-    engine = NoteSearch()
+    engine = NoteSearch(legacy=True)
     expected = {r["id"]: r["embedding_text"] for r in json.loads(records)
                 if r["metadata"]["group"] == "기본"}
     if engine.documents != expected:

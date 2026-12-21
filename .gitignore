@@ -28,6 +28,7 @@
 !/task/step_14_15_search/search_notes.py
 !/task/step_14_15_search/retrieval.py
 !/task/step_14_15_search/evaluate_search.py
+!/task/step_14_15_search/compare_search.py
 !/task/step_14_15_search/build_catalog.py
 !/task/step_15_01_03_collect/
 /task/step_15_01_03_collect/*
@@ -48,6 +49,7 @@
 /task/step_15_07_update/*
 !/task/step_15_07_update/update_notion.py
 !/task/step_15_07_update/test_update.py
+!/task/step_15_07_update/schedule_notion.ps1
 
 # Local study data, generated artifacts and credentials
 data/

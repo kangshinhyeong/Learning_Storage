@@ -1,5 +1,7 @@
 """STEP 15. 관련 필기와 실습 코드를 출처와 연결해 한 번에 검색한다."""
 import argparse
+import json
+from hashlib import sha256
 
 from pathlib import Path
 import sys
@@ -8,16 +10,45 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from task.step_14_15_search.build_catalog import open_notes, sync_catalog
-from task.step_12_13_vectors.embed_records import LocalE5, VERSION
+from task.step_12_13_vectors.embed_records import LocalE5, STORAGE, VERSION, chromadb
+from task.step_15_01_03_collect.collect_notion import snapshots, scope, verify
 from task.step_14_15_search.retrieval import BM25, fuse, practice_ids
 
 MODES = ("hybrid", "vector", "bm25", "practice")
 
 
+def open_notion():
+    """최신 검증본으로 고정해 세션 안에서 검색과 출처가 섞이지 않게 한다."""
+    directory = STORAGE / "Data Catalog"
+    for folder in reversed(snapshots()):
+        path = directory / folder.name / "catalog.json"
+        if path.is_file() and (path.parent / "report.md").is_file():
+            break
+    else:
+        raise RuntimeError("검증된 Notion 카탈로그가 없습니다. STEP 15-6 또는 --legacy를 확인하세요.")
+    verify(folder, scope())
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    name = "learning_notes_notion_" + folder.name
+    if (catalog["snapshot"] != folder.name or catalog["collection"] != name
+            or catalog["embedding_version"] != VERSION or catalog["space"] != "cosine"):
+        raise ValueError("저장본과 카탈로그 설정이 일치하지 않습니다.")
+    db = STORAGE / "Vector Database"
+    if not (db / "chroma.sqlite3").is_file():
+        raise RuntimeError("STEP 15-5의 로컬 DB를 먼저 준비하세요.")
+    client = chromadb.PersistentClient(path=str(db))
+    return client, client.get_collection(name, embedding_function=None), catalog
+
+
 class NoteSearch:
-    def __init__(self):
-        self.client, self.notes = open_notes()
-        self.catalog = None
+    def __init__(self, *, legacy=False):
+        if legacy:
+            self.client, self.notes = open_notes()
+            self.catalog = None
+        else:
+            self.client, self.notes, self.catalog = open_notion()
+        self.space = self.notes.configuration["hnsw"]["space"]
+        if self.space != ("l2" if legacy else "cosine"):
+            raise ValueError("컬렉션의 거리 설정을 확인하세요.")
         self.where = {"$and": [{"group": "기본"}, {"embedding_version": VERSION}]}
         data = self.notes.get(where=self.where, include=["documents", "metadatas"])
         self.documents = dict(zip(data["ids"], data["documents"]))
@@ -25,12 +56,21 @@ class NoteSearch:
         self.count = len(self.documents)
         if not self.count:
             raise RuntimeError("같은 모델로 저장한 기본 필기가 없습니다. STEP 13을 확인하세요.")
+        if not legacy:
+            entries = self.catalog["records"]
+            expected = {k for k, row in entries.items() if row["stored"]}
+            if expected != self.documents.keys() or self.notes.count() != self.count:
+                raise ValueError("저장된 ID와 카탈로그가 다릅니다.")
+            for key, text in self.documents.items():
+                row = entries[key]
+                if (sha256(text.encode()).hexdigest() != row["text_sha256"]
+                        or any(row[k] != v for k, v in self.metadata[key].items()
+                               if k != "embedding_version")):
+                    raise ValueError("검색 본문 또는 출처가 카탈로그와 다릅니다.")
         self.bm25 = BM25(self.documents)
         self.model = None
 
     def vector_search(self, question):
-        if self.notes.configuration["hnsw"]["space"] != "l2":
-            raise RuntimeError("STEP 13의 L2 거리 설정을 확인하세요.")
         if self.model is None:
             self.model = LocalE5()
         vector, _ = self.model.embed(question, query=True)
@@ -39,7 +79,8 @@ class NoteSearch:
             where=self.where, include=["distances"],
         )
         # 단위 벡터에서는 제곱 L2 거리 = 2 - 2 * 코사인 유사도
-        return {key: 1 - distance / 2 for key, distance in
+        divisor = 2 if self.space == "l2" else 1
+        return {key: 1 - distance / divisor for key, distance in
                 zip(result["ids"][0], result["distances"][0])}
 
     def search(self, question, top_k=3, mode="hybrid"):
@@ -143,10 +184,12 @@ def main():
     parser.add_argument("question", nargs="?", help="생략하면 연속 검색")
     parser.add_argument("--mode", choices=("context", *MODES), default="context", help="기본값은 context")
     parser.add_argument("--full", action="store_true", help="검색된 조각의 본문 전체 표시")
+    parser.add_argument("--legacy", action="store_true", help="이전 Markdown 컬렉션으로 비교 검색")
     args = parser.parse_args()
 
     try:
-        engine = NoteSearch()
+        engine = NoteSearch(legacy=args.legacy)
+        print(f"검색 대상 | {'Markdown' if args.legacy else 'Notion'} {engine.count}건")
         def run(question):
             if args.mode == "context":
                 context = engine.build_context(question)
