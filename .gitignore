@@ -66,6 +66,11 @@
 /task/step_15_11_evaluation/*
 !/task/step_15_11_evaluation/benchmark.py
 
+!/task/step_15_12_decomposition/
+/task/step_15_12_decomposition/*
+!/task/step_15_12_decomposition/decompose.py
+!/task/step_15_12_decomposition/benchmark.py
+
 # Local study data, generated artifacts and credentials
 data/
 storage/

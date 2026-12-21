@@ -106,7 +106,7 @@ def report(data):
 
 def main():
     start = perf_counter()
-    engine = NoteSearch(rerank=True)
+    engine = NoteSearch(rerank=True, decompose=False)
     init = {"search": perf_counter() - start}
     try:
         previous = load("kure_benchmark.json")

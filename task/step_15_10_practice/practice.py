@@ -44,9 +44,9 @@ class PracticeIndex:
         keywords = self.bm25.search(question)
         return fuse(scores, keywords), keywords
 
-    def search(self, question, vector, ranker, documents, metadata, top_k, note_scores=None):
+    def search(self, question, vector, ranker, documents, metadata, top_k, note_scores=None, pool=CODE_POOL):
         ranking, keywords = self.candidates(question, vector)
-        keys = list(ranking)[:CODE_POOL]
+        keys = list(ranking)[:pool]
         if not keys:
             return []
         scores = {}

@@ -13,7 +13,8 @@ from task.step_14_15_search.build_catalog import open_notes, sync_catalog
 from task.step_12_13_vectors.embed_records import LocalE5, STORAGE, VERSION, chromadb
 from task.step_15_01_03_collect.collect_notion import snapshots, scope, verify
 from task.step_14_15_search.retrieval import BM25, fuse, practice_ids
-from task.step_15_10_practice.practice import PracticeIndex
+from task.step_15_10_practice.practice import CODE_POOL, PracticeIndex
+from task.step_15_12_decomposition.decompose import SUB_POOL, calls_in, merge_hits, plan, split_query
 
 MODES = ("hybrid", "vector", "bm25", "practice")
 
@@ -41,7 +42,7 @@ def open_notion():
 
 
 class NoteSearch:
-    def __init__(self, *, legacy=False, rerank=False, independent=True):
+    def __init__(self, *, legacy=False, rerank=False, independent=True, decompose=True):
         if legacy:
             self.client, self.notes = open_notes()
             self.catalog = None
@@ -73,6 +74,7 @@ class NoteSearch:
         self.reranker = None
         self.rerank = rerank
         self.independent = independent and not legacy
+        self.decompose = decompose
         self.practice = PracticeIndex(self.documents, self.metadata) if not legacy else None
 
     def load_reranker(self):
@@ -106,13 +108,16 @@ class NoteSearch:
             raise ValueError("질문, 검색 건수, 검색 모드를 확인하세요.")
 
         vector = {} if mode == "bm25" else self.vector_search(question)
-        return self._rank(question, vector, top_k, mode)
+        hits = self._rank(question, vector, top_k, mode)
+        if mode == "practice":
+            hits, _, _ = self._expand(question, hits, top_k)
+        return hits
 
-    def _rank(self, question, vector, top_k, mode, note_scores=None):
+    def _rank(self, question, vector, top_k, mode, note_scores=None, pool=None):
         if mode == "practice" and self.independent:
             ranker = self.load_reranker() if self.rerank else None
             return self.practice.search(question, vector, ranker, self.documents,
-                                        self.metadata, top_k, note_scores)
+                                        self.metadata, top_k, note_scores, pool or CODE_POOL)
         keyword = {} if mode == "vector" else self.bm25.search(question)
         if mode == "vector":
             ranking = vector
@@ -135,6 +140,27 @@ class NoteSearch:
             for key in list(keys)[:top_k]
         ]
 
+    def _expand(self, question, code, limit):
+        parts = split_query(question) if self.decompose and self.independent and self.rerank else []
+        if not parts:
+            return code[:limit], [], []
+        branches, extra = [], []
+        for part, names, match in plan(parts, code, self.practice.bm25):
+            if match is not None:
+                branches.append([match])
+                continue
+            query = " ".join([part, *names])
+            extra.append(query)
+            hits = self._rank(query, self.vector_search(query), SUB_POOL, "practice", pool=SUB_POOL)
+            if names:
+                hits.sort(key=lambda h: not calls_in(h["document"], names))
+            for hit in hits:
+                hit["subquery"] = query
+            branches.append(hits)
+        if not extra:
+            return code[:limit], parts, []
+        return merge_hits(code, branches, limit), parts, extra
+
     def build_context(self, question):
         """향후 LLM에 전달할 검색 자료. 로컬 경로와 노션 주소는 카탈로그에 둔다."""
         if self.catalog is None:
@@ -146,13 +172,15 @@ class NoteSearch:
         # 한 번의 임베딩과 전체 벡터 조회를 두 검색에서 공유한다.
         vector = self.vector_search(question)
         hits = self._rank(question, vector, self.count, "hybrid")
-        ranking = [hit["id"] for hit in hits]
-        hybrid = ranking[:3]
+        parts, extra = [], []
         if self.independent:
             scores = {hit["id"]: hit["rerank_score"] for hit in hits if hit["rerank_score"] is not None}
-            practice = [hit["id"] for hit in self._rank(question, vector, 3, "practice", scores)]
+            code = self._rank(question, vector, 3, "practice", scores)
+            code, parts, extra = self._expand(question, code, 3)
+            practice = [h["id"] for h in code]
         else:
-            practice = list(practice_ids(ranking, self.metadata))[:3]
+            practice = list(practice_ids([h["id"] for h in hits], self.metadata))[:3]
+        hybrid = [h["id"] for h in hits[:3]]
         evidence = {}
         for key in dict.fromkeys(hybrid + practice):
             entry = self.catalog["records"][key]
@@ -167,12 +195,16 @@ class NoteSearch:
         return {
             "question": question.strip(),
             "hybrid_ids": hybrid,
+            "subqueries": parts,
+            "extra_queries": extra,
             "practice_ids": practice,
             "evidence": evidence,
         }
 
 
 def show_context(context, catalog, full=False):
+    if context.get("subqueries"):
+        print(f"질문 분해 | 추가 검색 {len(context['extra_queries'])}회 | " + " / ".join(context["subqueries"]))
     hybrid, practice = context["hybrid_ids"], context["practice_ids"]
     print(f"관련 필기 {len(hybrid)}건 | 실습 코드 {len(practice)}건 | 중복 제외 {len(context['evidence'])}건")
     if not practice:
@@ -201,6 +233,8 @@ def show_results(hits, full=False):
     if not hits:
         print("조건에 맞는 결과가 없습니다. 질문을 바꾸거나 hybrid 모드를 사용하세요.")
     for rank, hit in enumerate(hits, start=1):
+        if hit.get("subquery"):
+            print(f"세부 검색 | {hit['subquery']}")
         meta = hit["metadata"]
         title = " > ".join(filter(None, [meta["section"], meta["subtitle"]]))
         label = {"vector": "코사인 유사도", "bm25": "BM25"}.get(hit["mode"], "RRF")
@@ -225,6 +259,7 @@ def main():
     parser.add_argument("--rerank", action=argparse.BooleanOptionalAction, default=None,
                         help="필기 30건과 코드 15건을 각각 재정렬. 통합·실습 검색은 설치 시 자동 사용")
     parser.add_argument("--section-only", action="store_true", help="기존 상위 필기 단원에서만 실습 코드 선택")
+    parser.add_argument("--no-decompose", action="store_true", help="복합 질문 분해 끄기")
     args = parser.parse_args()
     if args.rerank and args.mode in ("bm25", "vector"):
         parser.error("--rerank는 context, hybrid, practice에서 사용할 수 있습니다.")
@@ -236,7 +271,8 @@ def main():
     engine = None
 
     try:
-        engine = NoteSearch(legacy=args.legacy, rerank=args.rerank, independent=not args.section_only)
+        engine = NoteSearch(legacy=args.legacy, rerank=args.rerank, independent=not args.section_only,
+                            decompose=not args.no_decompose)
         print(f"검색 대상 | {'Markdown' if args.legacy else 'Notion'} {engine.count}건")
         if engine.independent and args.mode in ("context", "practice"):
             print(f"실습 코드 별도 검색 | {len(engine.practice.documents)}건")
