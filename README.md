@@ -39,6 +39,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe prepare_records.py
 .\.venv\Scripts\python.exe setup_chroma.py
 .\.venv\Scripts\python.exe embed_records.py
+.\.venv\Scripts\python.exe build_catalog.py
 ```
 
 | 파일 | 처리 내용 | 결과 |
@@ -48,7 +49,8 @@ python -m venv .venv
 | `prepare_records.py` | 검색용 텍스트, 고유 ID, 출처와 분류 정보 생성 | `data/processed/records.json` |
 | `setup_chroma.py` | 기본 필기 수 확인 및 컬렉션 생성 또는 열기 | `storage/chroma_db/` |
 | `embed_records.py` | 기본 필기 임베딩과 중복 방지 | `learning_notes` 컬렉션 |
-| `search_notes.py` | 기본 필기 검색 및 출력 | 순위, 점수, 본문, 출처 |
+| `build_catalog.py` | 원본 위치와 검색 레코드, DB 저장 여부 대조 | `storage/catalog.json` |
+| `search_notes.py` | 관련 필기와 실습 코드 통합 검색 | 본문과 출처, 검색 방식별 순위 |
 | `retrieval.py` | BM25 계산, 순위 결합과 실습 코드 선별 | 검색 함수 |
 | `evaluate_search.py` | 로컬 평가용 문항과 근거 ID로 검색 비교 | 모드별 순위와 상위 3건 충족 수 |
 
@@ -60,9 +62,16 @@ python -m venv .venv
 - 필기에는 passage 접두어를 붙입니다. 512토큰을 넘으면 나눠서 처리한 뒤 토큰 수로 가중 평균하고 정규화합니다. 원래 ID와 본문은 유지합니다.
 - 필기를 수정하면 앞의 세 스크립트로 JSON을 갱신하고 embed_records.py를 실행합니다. 새 ID는 추가하고 같은 ID의 변경 사항은 갱신합니다. 변화가 없으면 계산을 건너뜁니다. 기본 목록에서 기존 ID가 사라지면 자동 삭제 없이 중단합니다.
 
-## 유사도 검색
+## 원본과 검색 결과 연결
 
-STEP 13을 마친 뒤 프로젝트 폴더에서 실행합니다. 모델과 DB가 준비된 PC에서는 오프라인으로 검색할 수 있습니다.
+`build_catalog.py`는 로컬 카탈로그를 만듭니다. 원본 경로로 해당 레코드 ID들을 찾고, ID로 날짜와 단원, 노션 주소, Markdown 시작·끝 줄과 실제 DB 저장 여부를 확인할 수 있습니다. 줄 번호는 1부터 시작하며 양 끝을 포함합니다.
+
+- 기본 필기는 DB의 본문, 출처와 모델 버전까지 확인합니다. 보충·보류 필기도 카탈로그에 기록하며 검색에서 제외합니다.
+- 전체 본문을 원문에서 유일하게 찾을 수 없거나 저장 상태가 다르면 기존 카탈로그를 보존하고 중단합니다. 원본을 편집했다면 전처리와 임베딩을 다시 실행한 뒤 검색 프로그램을 재시작하세요.
+
+## 통합 검색
+
+위 준비를 마치고 프로젝트 폴더에서 실행합니다. 모델과 DB가 준비된 PC에서는 오프라인으로 검색할 수 있습니다.
 
 ```powershell
 .\.venv\Scripts\python.exe search_notes.py
@@ -72,11 +81,15 @@ STEP 13을 마친 뒤 프로젝트 폴더에서 실행합니다. 모델과 DB가
 
 | 모드 | 처리 방식 | 표시 점수 |
 | --- | --- | --- |
-| `--mode hybrid` (기본값) | E5 벡터 검색과 BM25의 순위를 합쳐 상위 3건을 표시 | RRF |
+| `--mode context` (기본값) | 관련 필기와 실습 코드를 함께 표시하고 중복 제거 | 필기·실습 각각의 순위 |
+| `--mode hybrid` | E5 벡터 검색과 BM25의 순위를 합쳐 상위 3건을 표시 | RRF |
 | `--mode vector` | 단위 벡터의 제곱 L2 거리를 `1 - 거리 / 2`로 환산 | 코사인 유사도 |
 | `--mode bm25` | 기본 필기의 단어 빈도, 희귀도, 길이로 키워드 일치도 계산 | 가중 BM25 |
 | `--mode practice` | 관련 단원에서 코드 블록이 있는 조각을 최대 3건 표시 | RRF |
 
+- 통합 모드는 첫 질문에서 카탈로그를 검증합니다. 검색은 한 번만 실행하고 필기와 실습 코드를 각각 최대 3건 고릅니다. 해당 단원에 코드 블록이 없으면 그 사실을 표시합니다.
+- `NoteSearch.build_context(question)`는 질문, `hybrid_ids`, `practice_ids`와 중복을 제거한 `evidence`를 반환합니다. 자료에는 원문 들여쓰기와 코드 블록을 유지합니다. 미리보기 길이 제한은 화면 출력에만 적용합니다. 출처 경로와 노션 주소는 로컬 카탈로그에서 ID로 조회합니다.
+- 이후 코드 생성에서는 두 목록을 함께 사용해 수업에서 다룬 구현 방식을 우선하고 필기에 없는 추가 지식을 구분합니다. 현재는 검색 자료를 만드는 단계까지 구현했습니다. LLM 호출은 없습니다.
 - 키워드 검색은 한국어의 조사 일부를 제거하고 두 글자씩 겹쳐 읽습니다. 영문 식별자는 이름과 구성 단어를 모두 사용하고 영문 토큰의 가중치를 2로 둡니다. 검색 프로그램이 시작될 때 기본 필기에서 메모리 색인을 만듭니다.
 - RRF는 각 검색에서 매긴 순위에 따라 `1 / (10 + 순위)`를 더합니다. 일치하는 키워드가 없으면 벡터 순서를 유지합니다. 각 모드의 점수는 해당 모드 안에서만 비교하세요.
 - 실습 모드는 하이브리드 상위 3건과 같은 원본·대단원·소단원의 코드 조각을 하이브리드 순서대로 추립니다. 소단원이 없는 도입부는 대단원까지 범위를 넓힙니다. 관련 코드가 다른 단원에만 있으면 빠질 수 있습니다.
@@ -93,4 +106,4 @@ STEP 13을 마친 뒤 프로젝트 폴더에서 실행합니다. 모델과 DB가
 
 ## 공개 범위
 
-현재 Git은 코드 여덟 개와 README, AGENTS, PROGRESS, CHANGELOG, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.
+현재 Git은 코드 아홉 개와 README, AGENTS, PROGRESS, CHANGELOG, requirements.txt, .gitignore만 추적하도록 설정했습니다. 새 소스 파일을 추가할 때는 `.gitignore`에 공개할 파일을 명시하고 `git diff --cached --name-only`로 커밋 대상을 확인하세요. 원본과 가공 데이터, 이미지, 인증 정보 및 로컬 DB는 비공개로 보관하세요.

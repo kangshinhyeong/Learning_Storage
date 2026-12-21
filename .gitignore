@@ -14,6 +14,7 @@
 !/search_notes.py
 !/retrieval.py
 !/evaluate_search.py
+!/build_catalog.py
 
 # Local study data, generated artifacts and credentials
 data/
