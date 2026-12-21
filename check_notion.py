@@ -39,14 +39,17 @@ def read_token():
     return token
 
 
-def get_page(page_id, token):
-    """정해진 API 주소만 호출하고 리디렉션, 본문 블록 조회, 검색은 하지 않는다."""
+def get_object(kind, object_id, token):
+    """승인된 페이지 또는 상위 블록 하나만 조회한다. 하위 목록은 조회하지 않는다."""
+    if kind not in ("pages", "blocks"):
+        raise ValueError("허용하지 않은 요청입니다.")
+    path = f"/v1/{kind}/{UUID(object_id).hex}"
     headers = {"Authorization": "Bearer " + token, "Notion-Version": VERSION,
                "Accept": "application/json"}
     for attempt in range(3):
         conn = HTTPSConnection("api.notion.com", timeout=20)
         try:
-            conn.request("GET", "/v1/pages/" + UUID(page_id).hex, headers=headers)
+            conn.request("GET", path, headers=headers)
             response = conn.getresponse()
             status = response.status
             if status == 200:
@@ -63,29 +66,55 @@ def get_page(page_id, token):
         time.sleep(wait)
 
 
-def verify(page, key, root, title):
+def check_parent(parent, root, token, cache):
+    """토글 등 중간 블록을 거쳐 처음 만나는 페이지가 승인한 루트인지 확인한다."""
+    seen = set()
+    while parent.get("type") == "block_id":
+        key = UUID(parent["block_id"]).hex
+        if key in seen or len(seen) >= 32:
+            return "상위 블록 경로 확인 필요"
+        seen.add(key)
+        if key not in cache:
+            time.sleep(0.35)
+            block = get_object("blocks", key, token)
+            if block is None:
+                return "상위 블록 접근 불가"
+            if block.get("object") != "block" or UUID(block["id"]).hex != key:
+                return "상위 블록 ID 불일치"
+            if block.get("in_trash") or block.get("archived"):
+                return "상위 블록 휴지통"
+            # 같은 토글은 한 번만 조회하고, 응답 중 상위 경로만 보관한다.
+            cache[key] = block.get("parent") or {}
+        parent = cache[key]
+
+    if parent.get("type") != "page_id":
+        return "상위 유형 확인 필요"
+    if UUID(parent["page_id"]).hex != root:
+        return "상위 페이지 불일치"
+    return "확인"
+
+
+def verify(page, key, root, title, token, cache):
     if page is None:
         return "접근 불가"
     if page.get("object") != "page" or UUID(page["id"]).hex != key:
         return "ID 불일치"
     if page.get("in_trash") or page.get("archived"):
         return "휴지통"
-    parent = page.get("parent", {})
-    if parent.get("type") != "page_id" or UUID(parent["page_id"]).hex != root:
-        return "상위 페이지 확인 필요"
     items = page["properties"]["title"]["title"]
     current = "".join(item["plain_text"] for item in items)
     if " ".join(current.split()) != " ".join(title.split()):
         return "제목 확인 필요"
-    return "확인"
+    return check_parent(page.get("parent") or {}, root, token, cache)
 
 
 def check_access(root, pages, token):
     rows = []
+    cache = {}
     for i, (key, title) in enumerate(pages.items(), 1):
-        page = get_page(key, token)
-        status = verify(page, key, root, title)
-        row = {"id": key, "status": status}
+        page = get_object("pages", key, token)
+        status = verify(page, key, root, title, token, cache)
+        row = {"id": key, "status": status, "readable": page is not None}
         if status == "확인":
             row["last_edited_time"] = page["last_edited_time"]
         else:
@@ -111,9 +140,12 @@ def main():
     temp = REPORT.with_suffix(".tmp")
     temp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     temp.replace(REPORT)
-    print(f"API 연결 확인 {counts['확인']}/{len(pages)} | 본문 수집 0개")
-    if counts["확인"] != len(pages):
-        raise SystemExit("미확인 항목이 있습니다. 접근 권한과 페이지 위치를 확인하세요.")
+    readable = sum(row["readable"] for row in rows)
+    pending = len(rows) - counts["확인"] - counts["휴지통"]
+    print(f"페이지 조회 성공 {readable}/{len(rows)} | 본문 수집 0개")
+    print(f"수집 가능 {counts['확인']}개 | 휴지통 제외 {counts['휴지통']}개 | 재확인 {pending}개")
+    if pending or not counts["확인"]:
+        raise SystemExit("수집 가능 상태와 위 항목을 확인하세요.")
 
 
 if __name__ == "__main__":

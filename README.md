@@ -25,10 +25,10 @@ python -m venv .venv
 
 ## Notion 연결 점검 (선택)
 
-기존 Markdown 실습은 토큰 없이 진행할 수 있습니다. API 연결 점검에는 개인 PC에 보관한 승인 목록 `data/notion/approved_pages.json`이 필요합니다. 상위 ID와 승인한 하위 페이지 36개의 ID·제목만 대상으로 삼습니다. 새 페이지를 자동으로 추가하지 않습니다.
+기존 Markdown 실습은 토큰 없이 진행할 수 있습니다. API 연결 점검에는 개인 PC에 보관한 승인 목록 `data/notion/approved_pages.json`이 필요합니다. 승인한 하위 페이지 36개의 ID·제목과 지정된 상위 페이지까지의 경로를 대조합니다. 새 페이지를 자동으로 추가하지 않습니다.
 
 1. [Notion 개발자 포털](https://app.notion.com/developers/connections)에서 해당 워크스페이스에 API token 방식의 연결을 만듭니다. [공식 연결 안내](https://developers.notion.com/guides/connections-and-tokens/internal-connections)를 참고하세요.
-2. Configuration에서 콘텐츠 읽기 권한만 선택합니다. Content access에서 승인한 페이지만 선택합니다. 상위 페이지에 권한을 주면 하위에도 적용됩니다.
+2. Configuration에서 콘텐츠 읽기만 선택합니다. 토글 안에 있는 페이지는 상위 블록도 읽을 수 있어야 합니다. Content access에서 상위 페이지에 권한을 주면 하위에도 적용됩니다. 프로그램이 점검할 페이지는 승인 목록으로 제한합니다.
 3. 다음 명령으로 먼저 로컬 목록을 검사한 뒤, 두 번째 명령이 입력을 요청할 때만 토큰을 붙여넣습니다. 토큰을 채팅·소스·명령행 인자에 넣지 마세요.
 
 ```powershell
@@ -36,9 +36,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe check_notion.py
 ```
 
-프로그램은 전용 환경 변수 `NOTION_CAMPUS_TOKEN`이 설정된 경우 그 값을 우선 사용합니다. 토큰은 파일에 저장하지 않습니다. 승인된 ID로 [페이지 속성 조회](https://developers.notion.com/reference/retrieve-a-page)만 수행하고 ID·상위 페이지·제목·휴지통 상태를 대조합니다. 본문과 첨부파일은 요청하지 않습니다.
+프로그램은 전용 환경 변수 `NOTION_CAMPUS_TOKEN`이 설정된 경우 그 값을 우선 사용합니다. 토큰은 파일에 저장하지 않습니다. 승인된 ID로 [페이지 속성](https://developers.notion.com/reference/retrieve-a-page)을 조회하고 ID·제목·휴지통 상태를 대조합니다. [토글 등 상위 블록](https://developers.notion.com/reference/parent-object)이 있으면 해당 블록의 부모를 따라가 처음 만나는 페이지가 지정된 루트인지 확인합니다. 블록 응답에서 상위 경로만 일시적으로 보관하며 필기 본문과 첨부파일은 수집하지 않습니다.
 
-완료된 점검 결과는 `storage/notion_access.json`에만 기록합니다. 확인되지 않은 항목은 권한과 위치를 확인한 뒤 재점검하세요. 접근 확인 시각과 수정 시각은 실제 수집 완료 시각과 별개입니다. 다른 PC에서는 공개 저장소와 별도로 비공개 목록을 복원해야 합니다.
+완료된 점검 결과는 `storage/notion_access.json`에만 기록합니다. 페이지 조회 성공 수와 수집 가능한 수를 구분합니다. 휴지통 항목은 승인 목록에 남겨 두고 수집에서 제외합니다. 재확인 항목이 있으면 권한과 위치, 제목을 점검하세요. 접근 확인 시각과 수정 시각은 실제 수집 완료 시각과 별개입니다. 다른 PC에서는 공개 저장소와 별도로 비공개 목록을 복원해야 합니다.
 
 ## 입력 준비
 
