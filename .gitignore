@@ -71,6 +71,12 @@
 !/task/step_15_12_decomposition/decompose.py
 !/task/step_15_12_decomposition/benchmark.py
 
+!/task/step_15_13_relevance/
+/task/step_15_13_relevance/*
+!/task/step_15_13_relevance/relevance.py
+!/task/step_15_13_relevance/benchmark.py
+!/task/step_15_13_relevance/test_relevance.py
+
 # Local study data, generated artifacts and credentials
 data/
 storage/

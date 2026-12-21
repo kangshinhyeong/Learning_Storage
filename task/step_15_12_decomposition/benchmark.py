@@ -148,7 +148,7 @@ def main():
     if hashes["unseen"] != prior["targets_sha256"]:
         raise ValueError("이전 실습 정답표가 변경됐습니다.")
     start = perf_counter()
-    engine = NoteSearch(rerank=True)
+    engine = NoteSearch(rerank=True, relevance=False)
     init = {"search": perf_counter() - start}
     try:
         sets = {name: validate(json.loads(value), engine) for name, value in raw.items()}

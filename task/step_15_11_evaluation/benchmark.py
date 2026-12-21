@@ -117,7 +117,7 @@ def report(data):
 def main():
     raw = TARGETS.read_bytes()
     start = perf_counter()
-    engine = NoteSearch(rerank=True, decompose=False)
+    engine = NoteSearch(rerank=True, relevance=False, decompose=False)
     init = {"search": perf_counter() - start}
     try:
         cases = validate(json.loads(raw), engine)

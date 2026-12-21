@@ -15,6 +15,7 @@ from task.step_15_01_03_collect.collect_notion import snapshots, scope, verify
 from task.step_14_15_search.retrieval import BM25, fuse, practice_ids
 from task.step_15_10_practice.practice import CODE_POOL, PracticeIndex
 from task.step_15_12_decomposition.decompose import SUB_POOL, calls_in, merge_hits, plan, split_query
+from task.step_15_13_relevance import relevance as policy
 
 MODES = ("hybrid", "vector", "bm25", "practice")
 
@@ -42,7 +43,7 @@ def open_notion():
 
 
 class NoteSearch:
-    def __init__(self, *, legacy=False, rerank=False, independent=True, decompose=True):
+    def __init__(self, *, legacy=False, rerank=False, independent=True, decompose=True, relevance=True):
         if legacy:
             self.client, self.notes = open_notes()
             self.catalog = None
@@ -75,6 +76,8 @@ class NoteSearch:
         self.rerank = rerank
         self.independent = independent and not legacy
         self.decompose = decompose
+        self.relevance = relevance
+        self.known = policy.vocabulary(self.documents)
         self.practice = PracticeIndex(self.documents, self.metadata) if not legacy else None
 
     def load_reranker(self):
@@ -159,7 +162,13 @@ class NoteSearch:
             branches.append(hits)
         if not extra:
             return code[:limit], parts, []
-        return merge_hits(code, branches, limit), parts, extra
+        merged = merge_hits(code, branches, limit)
+        # 한 조각이 여러 작업의 1위일 때 중복 제거로 세부 검색의 출처가 사라지지 않게 한다.
+        kept = {hit["id"]: hit for hit in merged}
+        for part, branch in zip(parts, branches, strict=True):
+            if branch and branch[0]["id"] in kept:
+                kept[branch[0]["id"]].setdefault("matched_parts", []).append(part)
+        return merged, parts, extra
 
     def build_context(self, question):
         """향후 LLM에 전달할 검색 자료. 로컬 경로와 노션 주소는 카탈로그에 둔다."""
@@ -169,14 +178,23 @@ class NoteSearch:
         question = question.strip()
         if not question:
             raise ValueError("질문을 입력하세요.")
-        # 한 번의 임베딩과 전체 벡터 조회를 두 검색에서 공유한다.
-        vector = self.vector_search(question)
-        hits = self._rank(question, vector, self.count, "hybrid")
-        parts, extra = [], []
+        active = self.relevance and self.independent and self.rerank
+        intent, query, usable, blocked = None, question, [], {}
+        if active:
+            intent, query, usable, blocked = policy.prepare(question, self.known, self.decompose)
+
+        hits, code, parts, extra = [], [], [], []
+        decision = {}
+        if query:
+            vector = self.vector_search(query)
+            hits = self._rank(query, vector, self.count, "hybrid")
+            if self.independent and intent != "concept":
+                scores = {h["id"]: h["rerank_score"] for h in hits if h["rerank_score"] is not None}
+                code = self._rank(query, vector, 3, "practice", scores)
+                code, parts, extra = self._expand(query, code, 3)
+        if active:
+            hits, code, decision = policy.select(hits[:3], code, intent, usable, blocked, self.practice.bm25)
         if self.independent:
-            scores = {hit["id"]: hit["rerank_score"] for hit in hits if hit["rerank_score"] is not None}
-            code = self._rank(question, vector, 3, "practice", scores)
-            code, parts, extra = self._expand(question, code, 3)
             practice = [h["id"] for h in code]
         else:
             practice = list(practice_ids([h["id"] for h in hits], self.metadata))[:3]
@@ -184,15 +202,17 @@ class NoteSearch:
         evidence = {}
         for key in dict.fromkeys(hybrid + practice):
             entry = self.catalog["records"][key]
+            body = self.documents[key].partition("\n\n")[2]
             evidence[key] = {
                 "date": entry["date"],
                 "section": entry["section"],
                 "subtitle": entry["subtitle"],
                 "part": entry["part"],
                 "has_code": entry["has_code"],
-                "body": self.documents[key].partition("\n\n")[2],
+                "body": policy.prose(body) if intent == "concept" else body,
             }
         return {
+            **decision,
             "question": question.strip(),
             "hybrid_ids": hybrid,
             "subqueries": parts,
@@ -203,11 +223,17 @@ class NoteSearch:
 
 
 def show_context(context, catalog, full=False):
+    if "intent" in context:
+        print(f"질문 유형 | {policy.INTENTS[context['intent']]} | {policy.LABELS[context['support']]}")
+        if context["unknown_terms"]:
+            print("저장된 필기에서 확인하지 못한 용어 | " + ", ".join(context["unknown_terms"]))
+        if context["missing"]:
+            print("근거 확인 필요 | " + " / ".join(context["missing"]))
     if context.get("subqueries"):
         print(f"질문 분해 | 추가 검색 {len(context['extra_queries'])}회 | " + " / ".join(context["subqueries"]))
     hybrid, practice = context["hybrid_ids"], context["practice_ids"]
     print(f"관련 필기 {len(hybrid)}건 | 실습 코드 {len(practice)}건 | 중복 제외 {len(context['evidence'])}건")
-    if not practice:
+    if not practice and hybrid and context.get("intent") != "concept":
         print("관련 실습 코드를 찾지 못했습니다.")
     for key, item in context["evidence"].items():
         source = catalog["records"][key]
@@ -260,6 +286,7 @@ def main():
                         help="필기 30건과 코드 15건을 각각 재정렬. 통합·실습 검색은 설치 시 자동 사용")
     parser.add_argument("--section-only", action="store_true", help="기존 상위 필기 단원에서만 실습 코드 선택")
     parser.add_argument("--no-decompose", action="store_true", help="복합 질문 분해 끄기")
+    parser.add_argument("--no-filter", action="store_true", help="통합 검색에서 STEP 15-13 필터 끄기")
     args = parser.parse_args()
     if args.rerank and args.mode in ("bm25", "vector"):
         parser.error("--rerank는 context, hybrid, practice에서 사용할 수 있습니다.")
@@ -272,12 +299,15 @@ def main():
 
     try:
         engine = NoteSearch(legacy=args.legacy, rerank=args.rerank, independent=not args.section_only,
-                            decompose=not args.no_decompose)
+                            decompose=not args.no_decompose, relevance=not args.no_filter)
         print(f"검색 대상 | {'Markdown' if args.legacy else 'Notion'} {engine.count}건")
         if engine.independent and args.mode in ("context", "practice"):
             print(f"실습 코드 별도 검색 | {len(engine.practice.documents)}건")
         if args.rerank:
             print("KURE 재정렬 사용 | 첫 검색에서 모델을 불러옵니다.", flush=True)
+
+        if args.mode == "context" and not args.no_filter and not (engine.independent and args.rerank):
+            print("근거 필터 미사용 | KURE와 독립 실습 검색이 필요합니다.")
 
         def run(question):
             if args.mode == "context":
