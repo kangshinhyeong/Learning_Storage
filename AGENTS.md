@@ -6,7 +6,7 @@
 
 1. 저장소 루트에서 `git status -sb`, `git remote get-url origin`, `git log -1 --oneline`을 확인한다. 원격은 `https://github.com/kangshinhyeong/Learning_Storage.git`, 기본 브랜치는 `main`이다.
 2. 올바른 저장소이고 main의 작업 트리와 인덱스가 깨끗하면 `git fetch origin main`으로 비교한다. 로컬이 뒤처졌고 빨리 감기가 가능하면 `git pull --ff-only origin main`을 실행한다. 로컬이 앞서거나 양쪽이 갈라졌거나 미커밋 변경이 있으면 로컬 작업을 보호하고 차이를 확인한다. 자동으로 덮어쓰기, stash, 강제 푸시를 하지 않는다.
-3. 갱신 후 **현재 디스크의** AGENTS.md, docs/PROGRESS.md, docs/CHANGELOG.md 최신 항목, README.md를 읽는다. 네트워크가 끊겼거나 Git을 사용할 수 없으면 동기화가 안 됐다고 알리고 로컬에서 가능한 점검을 한다.
+3. 갱신 후 **현재 디스크의** AGENTS.md, docs/PROGRESS.md, docs/CHANGELOG.md 최신 항목, README.md를 읽는다. docs/DECISION.md가 있으면 최근 결정도 확인한다. 네트워크가 끊겼거나 Git을 사용할 수 없으면 동기화가 안 됐다고 알리고 로컬에서 가능한 점검을 한다.
 4. docs/PROGRESS.md의 다음 작업과 이 PC의 파일·가상환경·DB를 대조한다. 다른 컴퓨터에서 완료한 실습은 필요한 환경만 복원한다. 새 PC의 빈 DB 때문에 공통 진도를 되돌리지 않는다. 완료 상태가 확인되면 반복하지 않고 다음 미완료 단계부터 진행한다.
 5. 확인한 현재 단계와 이번 목표를 한두 문장으로 알린 뒤 바로 진행한다. 이미 기록된 목표와 지난 세션의 설명을 다시 요구하지 않는다.
 
