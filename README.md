@@ -38,7 +38,7 @@ python -m venv .venv
 
 ## Notion 연결 점검 (선택)
 
-기존 Markdown 실습은 토큰 없이 진행할 수 있습니다. API 연결 점검에는 개인 PC에 보관한 승인 목록 `data/notion/approved_pages.json`이 필요합니다. 승인 목록의 하위 페이지 ID·제목과 지정된 상위 페이지까지의 경로를 대조합니다. 새 페이지를 자동으로 추가하지 않습니다.
+기존 Markdown 실습은 토큰 없이 진행할 수 있습니다. API 연결 점검에는 개인 PC에 보관한 승인 목록 `data/notion/approved_pages.json`이 필요합니다. 승인 목록의 하위 페이지 ID·제목과 지정된 상위 페이지까지의 경로를 대조합니다. 이 점검 명령은 새 페이지를 추가하지 않으며, 새 필기는 STEP 15-7 갱신에서 추가합니다.
 
 1. [Notion 개발자 포털](https://app.notion.com/developers/connections)에서 해당 워크스페이스에 API token 방식의 연결을 만듭니다. [공식 연결 안내](https://developers.notion.com/guides/connections-and-tokens/internal-connections)를 참고하세요.
 2. Configuration에서 콘텐츠 읽기만 선택합니다. 토글 안에 있는 페이지는 상위 블록도 읽을 수 있어야 합니다. Content access에서 상위 페이지에 권한을 주면 하위에도 적용됩니다. 프로그램이 점검할 페이지는 승인 목록으로 제한합니다.
@@ -130,13 +130,13 @@ STEP 15-4를 마친 뒤 아래 명령을 실행합니다. 기존 STEP 13의 로�
 
 | 명령 | 동작 |
 | --- | --- |
-| `.\.venv\Scripts\python.exe task/step_15_07_update/update_notion.py --plan` | 승인한 페이지의 메타데이터를 조회하고 수집 대상 수를 표시합니다. |
+| `.\.venv\Scripts\python.exe task/step_15_07_update/update_notion.py --plan` | 새 필기와 수정된 필기를 찾아 개수와 새 제목을 표시합니다. 본문은 받지 않습니다. |
 | `.\.venv\Scripts\python.exe task/step_15_07_update/update_notion.py --once` | 한 번 갱신합니다. |
 | `.\.venv\Scripts\python.exe task/step_15_07_update/update_notion.py --watch 60` | 즉시 확인하고 각 실행이 끝난 뒤 60분을 기다립니다. 숫자는 원하는 분 단위로 바꿀 수 있습니다. Ctrl+C 또는 터미널 종료로 중지합니다. |
 
 첫 실행은 기존 연결 도구의 조회 시각을 수집 기준으로 쓸 수 없어 승인된 35개의 본문과 첨부를 새로 받습니다. 이후 변경이 없으면 새 저장본을 만들지 않습니다. 변경이 있으면 해당 필기만 다시 받고 나머지 원본은 로컬에서 복사합니다. 새 저장본 전체를 정제하고, 같은 모델과 ID로 본문이 일치하는 벡터는 재사용합니다.
 
-신규 페이지를 자동 탐색하거나 추가하지 않습니다. 휴지통, 접근 불가, 제목·경로 변경, 승인 목록 불일치는 재확인이 필요합니다. 수집 중 변경이나 검증 실패 시 이전 저장본을 유지합니다. 미완료 후보에는 원본 폴더 옆에 같은 이름의 `.pending` 파일이 남고 기본 실행에서 제외됩니다. 저장본과 컬렉션을 자동 삭제하지 않으므로 디스크 사용량이 늘어날 수 있습니다.
+상위 페이지와 토글 안에서 제목이 `2026년 12월 23일(수)`처럼 날짜로 시작하는 새 필기를 찾아 자동으로 추가합니다. 날짜가 없는 페이지, 제외 목록의 페이지와 본문이 빈 페이지는 건너뜁니다. 목록은 새 저장본 검증이 끝난 뒤에만 바뀝니다. 이미 수집한 필기의 제목을 `2026년 12월 07일(월) ~ 08일(화)`처럼 다른 날짜로 고치면 제목과 학습 날짜를 따라갑니다. 휴지통 이동, 접근 불가, 날짜가 사라진 제목, 수집 중 변경처럼 확인이 필요한 필기만 보류하고 나머지는 갱신합니다. 보류한 기존 필기는 이전 내용으로 계속 검색됩니다. 전체 검증에 실패하면 이전 저장본을 유지합니다. 미완료 후보에는 원본 폴더 옆에 같은 이름의 `.pending` 파일이 남고 기본 실행에서 제외됩니다. 저장본과 컬렉션을 자동 삭제하지 않으므로 디스크 사용량이 늘어날 수 있습니다.
 
 ### Windows에서 매일 오전 9시 갱신
 
@@ -144,7 +144,8 @@ STEP 15-4를 마친 뒤 아래 명령을 실행합니다. 기존 STEP 13의 로�
 
 - `.\task\step_15_07_update\schedule_notion.ps1 -Mode Setup`으로 기존 Notion 토큰을 별도 암호 입력창에 한 번 입력하고 Save를 누릅니다. Windows 사용자 계정으로 암호화해 로컬 앱 데이터에 저장합니다. 토큰 교체나 PC 변경 시 다시 설정합니다.
 - `.\task\step_15_07_update\schedule_notion.ps1 -Mode Register`는 현재 계정에 예약이 없는 PC에서만 실행합니다. 매일 오전 9시 한 번만 실행하므로 별도로 `--watch`를 켤 필요가 없습니다.
-- `.\task\step_15_07_update\schedule_notion.ps1 -Mode Status`로 예약과 설정 여부를 확인합니다. 토큰이 없으면 수집을 건너뜁니다. 실행 상태는 로컬 앱 데이터의 `Learning_Storage/daily-status.txt`에서 확인합니다. 종료 코드 0은 성공, 2는 토큰 미설정입니다.
+- `.\task\step_15_07_update\schedule_notion.ps1 -Mode Status`로 예약과 설정 여부를 확인합니다. 토큰이 없으면 수집을 건너뜁니다. 실행 상태는 로컬 앱 데이터의 `Learning_Storage/daily-status.txt`에서 확인합니다. 종료 코드 0은 성공, 1은 갱신 중단, 2는 토큰 미설정, 3은 일부 필기 보류입니다.
+- 갱신이 중단되면 5분 뒤 한 번 더 시도합니다. 그래도 실패하거나 보류한 필기가 있으면 Windows 알림을 띄우고 같은 폴더의 `daily-errors.log`에 이유를 남깁니다. 같은 보류 내용은 한 번만 알립니다. `-Mode Notify`로 알림 표시를 시험할 수 있습니다.
 
 ## 입력 준비
 

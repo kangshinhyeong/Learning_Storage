@@ -158,8 +158,8 @@ def save(path, content, verify_only):
     Path(temp.name).replace(path)
 
 
-def sync(snapshot=None, verify_only=False):
-    name, selected = load_records(snapshot)
+def sync(snapshot=None, verify_only=False, pages=None):
+    name, selected = load_records(snapshot, pages)
     snapshot = SNAPSHOTS / name.removeprefix("learning_notes_notion_")
     pages = read(snapshot / "manifest.json")["pages"]
     docs, records = check_sources(snapshot, pages, OUTPUT / snapshot.name)

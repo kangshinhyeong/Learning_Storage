@@ -14,15 +14,18 @@ from task.step_15_04_clean.clean_notion import OUTPUT, check, report
 
 BATCH_SIZE = 32
 DIMENSION = 384
+# Windows의 한글 경로에서는 Chroma가 인덱스 파일(.bin)을 저장하지 못해 다시 열 수 없다.
+# 저장 기준을 높여 파일을 만들지 않고, 열 때마다 SQLite의 벡터로 인덱스를 구성한다.
+HNSW = {"space": "cosine", "sync_threshold": 1_000_000}
 
 
-def load_records(snapshot=None):
+def load_records(snapshot=None, pages=None):
     if snapshot is None:
         folders = snapshots()
         if not folders:
             raise FileNotFoundError("STEP 15-3 저장본이 필요합니다.")
         snapshot = folders[-1]
-    verify(snapshot, scope())
+    verify(snapshot, pages or scope())
     pages = read(snapshot / "manifest.json")["pages"]
     folder = OUTPUT / snapshot.name
     docs, chunks, records = [read(folder / name) for name in
@@ -99,7 +102,7 @@ def main():
         collection = client.get_collection(name, embedding_function=None)
     else:
         collection = client.get_or_create_collection(
-            name, embedding_function=None, configuration={"hnsw": {"space": "cosine"}}
+            name, embedding_function=None, configuration={"hnsw": HNSW}
         )
     print(f"컬렉션 {name}", flush=True)
     seen = inspect_saved(collection, selected)

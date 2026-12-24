@@ -335,9 +335,9 @@ def report(docs, chunks, pages):
     return "\n".join(lines) + "\n"
 
 
-def clean(snapshot):
-    """지정한 저장본만 정제한다."""
-    verify(snapshot, scope())
+def clean(snapshot, pages=None):
+    """지정한 저장본만 정제한다. 새 페이지를 추가할 때는 확정 전 목록을 받는다."""
+    verify(snapshot, pages or scope())
     pages = read(snapshot / "manifest.json")["pages"]
     tokenizer = Tokenizer.from_file(str(TOKENIZER)).compile()
     docs, chunks, records = [], [], []

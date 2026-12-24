@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Status','Setup','Register','Daily')]
+    [ValidateSet('Status','Setup','Register','Daily','Notify')]
     [string]$Mode = 'Status'
 )
 $ErrorActionPreference = 'Stop'
@@ -10,10 +10,49 @@ $taskName = 'Learning_Storage_Notion_0900'
 $privateDir = Join-Path $env:LOCALAPPDATA 'Learning_Storage'
 $secret = Join-Path $privateDir 'notion.dpapi'
 $state = Join-Path $privateDir 'daily-status.txt'
+$output = Join-Path $privateDir 'daily-output.log'
+$errors = Join-Path $privateDir 'daily-stderr.log'
+$history = Join-Path $privateDir 'daily-errors.log'
+$notice = Join-Path $privateDir 'last-notice.txt'
 
 function Write-UpdateStatus([string]$message) {
     $null = [IO.Directory]::CreateDirectory($privateDir)
     [IO.File]::WriteAllText($state, "$(Get-Date -Format s) $message")
+}
+
+function Show-Notice([string]$message) {
+    # A failed notification must not change the update result.
+    try {
+        $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        $null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+        $text = [Security.SecurityElement]::Escape($message)
+        $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+        $xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>Learn-in Crew - Notion</text><text>$text</text></binding></visual></toast>")
+        $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show((New-Object Windows.UI.Notifications.ToastNotification $xml))
+    } catch {
+        [IO.File]::AppendAllText($history, "$(Get-Date -Format s) Notification failed: $($_.Exception.GetType().Name)`r`n")
+    }
+}
+
+function Complete-Update([int]$code, [string]$message) {
+    # Keep every reason, but show the same held notes only once.
+    if ($code -eq 0) {
+        [IO.File]::WriteAllText($notice, '')
+        return
+    }
+    if (-not $message) { $message = "Update failed. Exit $code" }
+    [IO.File]::AppendAllText($history, "$(Get-Date -Format s) Exit $code`r`n$message`r`n")
+    $last = ''
+    if (Test-Path -LiteralPath $notice) { $last = [IO.File]::ReadAllText($notice) }
+    if ($code -ne 3 -or $message -ne $last) { Show-Notice $message }
+    [IO.File]::WriteAllText($notice, $message)
+}
+
+if ($Mode -eq 'Notify') {
+    $null = [IO.Directory]::CreateDirectory($privateDir)
+    Show-Notice 'Test notification. No Notion requests sent.'
+    return
 }
 
 if ($Mode -eq 'Setup') {
@@ -57,6 +96,7 @@ if ($Mode -eq 'Daily') {
     try {
         if (-not (Test-Path -LiteralPath $secret)) {
             Write-UpdateStatus 'Token setup required'
+            Complete-Update 2 'Token setup required'
             exit 2
         }
         $value = ConvertTo-SecureString -String ([IO.File]::ReadAllText($secret))
@@ -65,12 +105,22 @@ if ($Mode -eq 'Daily') {
         $env:PYTHONUTF8 = '1'
         $env:HF_HUB_OFFLINE = '1'
         Write-UpdateStatus 'Running'
-        & $python -X utf8 $script --once *> $null
-        $result = $LASTEXITCODE
+        # Exit 1 may be a temporary network error, so try once more after five minutes.
+        foreach ($attempt in 1, 2) {
+            $process = Start-Process -FilePath $python -ArgumentList '-X', 'utf8', "`"$script`"", '--once' -WorkingDirectory $root -NoNewWindow -Wait -PassThru -RedirectStandardOutput $output -RedirectStandardError $errors
+            $result = $process.ExitCode
+            if ($result -ne 1 -or $attempt -eq 2) { break }
+            Write-UpdateStatus 'Retrying in 5 minutes'
+            Start-Sleep -Seconds 300
+        }
+        # Only lines marked by the updater are safe and useful to show.
+        $lines = @([IO.File]::ReadAllLines($errors) | Where-Object { $_.StartsWith('[!] ') } | ForEach-Object { $_.Substring(4) })
         Write-UpdateStatus "Exit $result"
+        Complete-Update $result ($lines -join "`r`n")
         exit $result
     } catch {
         Write-UpdateStatus 'Failed. Check authentication and local storage.'
+        Complete-Update 1 'Failed. Check authentication and local storage.'
         exit 1
     } finally {
         $env:NOTION_CAMPUS_TOKEN = $null

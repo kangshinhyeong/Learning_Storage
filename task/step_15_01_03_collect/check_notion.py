@@ -3,12 +3,14 @@ import argparse
 import getpass
 import json
 import os
+import re
 import sys
 import time
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from http.client import HTTPSConnection, HTTPException
 from pathlib import Path
+from urllib.parse import urlencode
 from uuid import UUID
 
 BASE = Path(__file__).resolve().parents[2]
@@ -17,7 +19,8 @@ REPORT = BASE / "storage" / "notion_access.json"
 VERSION = "2026-12-01"
 
 
-def load_scope(path=LIST):
+def load_scope(path=None):
+    path = path or LIST
     if not path.is_file():
         raise ValueError("이 PC에 비공개 승인 목록이 없습니다. 먼저 승인 목록을 복원하세요.")
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -35,6 +38,38 @@ def load_scope(path=LIST):
     return root, pages
 
 
+def load_excluded():
+    data = json.loads(LIST.read_text(encoding="utf-8"))
+    return {UUID(key).hex for key in data.get("excluded_ids", [])}
+
+
+def save_scope(pages):
+    """상위 페이지와 제외 목록은 유지하고 수집할 페이지 목록만 한 번에 교체한다."""
+    data = json.loads(LIST.read_text(encoding="utf-8"))
+    data["pages"] = [{"id": key, **page} for key, page in pages.items()]
+    data["approved_count"] = len(pages)
+    temp = LIST.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    load_scope(temp)
+    temp.replace(LIST)
+
+
+def study_dates(title):
+    """제목 앞의 날짜를 읽는다. 날짜가 없거나 잘못되면 주제 노트로 처리한다."""
+    day = r"(?:(\d{4})년\s*)?(?:(\d{1,2})월\s*)?(\d{1,2})일\s*(?:\([^)]*\))?"
+    match = re.match(r"\s*(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일\s*(?:\([^)]*\))?(?:\s*[~∼-]\s*" + day + ")?", title)
+    if not match:
+        return []
+    year, month, start, year2, month2, end = (int(v) if v else None for v in match.groups())
+    try:
+        days = [date(year, month, start)]
+        if end:
+            days.append(date(year2 or year, month2 or month, end))
+    except ValueError:
+        return []
+    return [d.isoformat() for d in days] if days == sorted(days) else []
+
+
 def read_token():
     token = os.getenv("NOTION_CAMPUS_TOKEN", "").strip()
     if not token and sys.stdin.isatty():
@@ -44,13 +79,17 @@ def read_token():
     return token
 
 
-def get_object(kind, object_id, token):
+def get_object(kind, object_id, token, cursor=None):
     """승인 목록 검사와 별도 수집 명령에서 공통으로 쓰는 읽기 전용 요청이다."""
     key = UUID(object_id).hex
     if kind in ("pages", "blocks"):
         path = f"/v1/{kind}/{key}"
     elif kind == "markdown":
         path = f"/v1/pages/{key}/markdown"
+    elif kind == "children":
+        path = f"/v1/blocks/{key}/children?page_size=100"
+        if cursor:
+            path += "&" + urlencode({"start_cursor": cursor})
     else:
         raise ValueError("허용하지 않은 요청입니다.")
     headers = {"Authorization": "Bearer " + token, "Notion-Version": VERSION,
@@ -73,6 +112,38 @@ def get_object(kind, object_id, token):
         finally:
             conn.close()
         time.sleep(wait)
+
+
+def find_pages(root, token):
+    """상위 페이지와 토글 안의 하위 페이지 ID와 제목만 찾는다. 하위 페이지 안은 조회하지 않는다."""
+    found, seen, stack = {}, set(), [root]
+    while stack:
+        parent = stack.pop()
+        if parent in seen:
+            continue
+        seen.add(parent)
+        cursor = None
+        while True:
+            data = get_object("children", parent, token, cursor)
+            if data is None and parent != root:
+                print("하위 블록 접근 불가 | 이 안의 새 필기는 찾지 못합니다.")
+                break
+            if data is None:
+                raise ValueError("상위 페이지의 하위 목록에 접근할 수 없습니다. 연결 권한을 확인하세요.")
+            for block in data["results"]:
+                if block.get("in_trash") or block.get("archived"):
+                    continue
+                key = UUID(block["id"]).hex
+                if block.get("type") == "child_page":
+                    if block["child_page"]["title"].strip():
+                        found[key] = block["child_page"]["title"]
+                elif block.get("has_children") and block.get("type") != "child_database":
+                    stack.append(key)
+            time.sleep(0.35)
+            if not data["has_more"]:
+                break
+            cursor = data["next_cursor"]
+    return found
 
 
 def check_parent(parent, root, token, cache):
