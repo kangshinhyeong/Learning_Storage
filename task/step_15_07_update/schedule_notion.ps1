@@ -19,7 +19,7 @@ function Write-UpdateStatus([string]$message) {
 if ($Mode -eq 'Setup') {
     Add-Type -AssemblyName PresentationFramework
     $dialog = New-Object Windows.Window
-    $dialog.Title = 'Learning Storage - Notion'
+    $dialog.Title = 'Learn-in Crew - Notion'
     $dialog.Width = 490
     $dialog.Height = 210
     $dialog.WindowStartupLocation = 'CenterScreen'
